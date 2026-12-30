@@ -1,10 +1,12 @@
 """The full report of one backtest: curves, statistics by side, every trade with its best and worst moment."""
 from __future__ import annotations
 
+from dataclasses import asdict
+
 import numpy as np
 import pandas as pd
 
-from .engine import REASONS, Account, Costs, Result, backtest
+from .engine import REASONS, Account, Costs, Result, backtest, paid
 from .indicators import Cache
 from .introspect import excursions_all
 from .robust import slice_of
@@ -83,7 +85,9 @@ def full(spec: dict, cache: Cache, costs: Costs = Costs(), account: Account = Ac
     pnl, bars = t[:, 6], t[:, 1] - t[:, 0]
     r = pnl / (unit * t[:, 5])
     moves = excursions_all(cut, t) / unit[:, None]
-    fees = (t[:, 3] + t[:, 4]) * t[:, 5] * (costs.commission_bps / 1e4 + costs.fill())
+    bill = paid(t, costs)
+    fees = sum(bill.values())
+    free = tested(spec, cache, Costs(0, 0, 0), account, a, b)[0]  # the same rules on the same bars, without any cost
     close = cut.df["close"].to_numpy()
     hold = account.cash * close / cut.df["open"].iloc[0]
     fall = eq / np.maximum.accumulate(eq) - 1
@@ -108,6 +112,8 @@ def full(spec: dict, cache: Cache, costs: Costs = Costs(), account: Account = Ac
         "time": (res.timestamps.iloc[at].astype("int64") // 10**9).tolist(), "equity": eq[at], "hold": hold[at], "drawdown": fall[at],
         "hold_return": float(hold[-1] / account.cash - 1), "hold_drawdown": float((hold / np.maximum.accumulate(hold) - 1).min()),
         "longest_under_days": float((when[min(under[k] + flat[k], len(eq) - 1)] - when[under[k]]).total_seconds() / 86400), "fees": float(fees.sum()),
+        "bill": {k: float(v.sum()) for k, v in bill.items()}, "costs": asdict(costs),
+        "raw": {"equity": free.equity[at], "metrics": free.metrics},
         "all": side(pnl, r, bars), "long": side(pnl[t[:, 2] > 0], r[t[:, 2] > 0], bars[t[:, 2] > 0]), "short": side(pnl[t[:, 2] < 0], r[t[:, 2] < 0], bars[t[:, 2] < 0]),
         "reasons": [{"reason": w, "count": int((t[:, 7] == i).sum()), "net": float(pnl[t[:, 7] == i].sum())} for i, w in enumerate(REASONS)],
         "months": [{"year": p.year, "month": p.month, "value": float(v)} for p, v in change.items()],

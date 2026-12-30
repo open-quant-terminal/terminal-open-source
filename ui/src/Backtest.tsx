@@ -5,7 +5,7 @@ import type { Ctx } from './App'
 import { ink } from './design'
 import { liveOnly, loadFeeds, useFeeds } from './Feeds'
 import { clock, useTick } from './Run'
-import { Choice, DEFAULT, Empty, Field, Group, Keep, Old, Place, Ribbon, Tabs, Tile, asset, core, tone, useJob, useStrategies, title } from './Kit'
+import { Choice, DEFAULT, Empty, Field, Group, Keep, Old, Place, Ribbon, Tabs, Tile, asset, core, tone, type Costs, useJob, useStrategies, title } from './Kit'
 import { lang, tr } from './lang'
 import { Monitor, type Clip, type Line } from './Monitor'
 import { nice, Plot } from './Plots'
@@ -13,6 +13,7 @@ import { Keeper } from './Saved'
 import { useMenus, type Entry } from './Shell'
 import { Stack } from './Curve'
 import { Against } from './Versus'
+import { Costed } from './Fees'
 
 
 type N = number | null
@@ -25,6 +26,7 @@ export type Full = {
   metrics: Record<string, N>; start: string; end: string; first: string; last: string; bars: number; stop: boolean; time: number[]; equity: number[]; hold: number[]; drawdown: number[]
   hold_return: number; hold_drawdown: number; longest_under_days: number; fees: number; all: Side; long: Side; short: Side; reasons: { reason: string; count: number; net: number }[]
   months: { year: number; month: number; value: number }[]; hours: number[]; hours_paris?: number[]; window: number; rolling: N[]; trades: T[]; trades_total: number
+  raw?: { equity: number[]; metrics: Record<string, N> }; bill?: Record<'spread' | 'slippage' | 'commission' | 'financing', number>; costs?: Costs
 }
 export const REASON: Record<string, string> = { signal: 'signal', stop: 'stop', target: 'objectif', end: 'fin des données' }
 const stamp = (t: number) => new Date(t * 1000).toISOString().slice(0, 10)
@@ -56,7 +58,7 @@ export function Backtest(c: Ctx) {
   const [[start, end], setSpan] = useState<[string, string]>(last.dataset === dataset ? [last.start, last.end] : ['', '']), [raw, setR] = useState<Full>(), [busy, setBusy] = useState(false), [pick, setPick] = useState<number>(), [lines, setLines] = useState<Line[]>([])
   const bars = c.bars?.name === dataset ? c.bars : undefined, n = bars?.time.length ?? 0, cur = money.currency ?? '$', r = useMemo(() => raw && { ...raw, cur }, [raw, cur])
   const feed = useFeeds(c.datasets)?.feeds.find(f => f.name === dataset), shut = liveOnly(feed), state = spec && dataset && !shut ? JSON.stringify({ dataset, spec, money: { ...money, currency: undefined }, start, end, unseen: c.unseen }) : ''
-  const [top, setTop] = useState<'capital' | 'price' | 'versus'>('capital'), [big, setBig] = useState(false), [auto, setAuto] = useState(localStorage.getItem('auto-run') === '1'), [want, setWant] = useState({ key: '', n: 0 }), [ran, setRan] = useState(''), made = ran ? JSON.parse(ran) as Ask : undefined
+  const [top, setTop] = useState<'capital' | 'costs' | 'price' | 'versus'>('capital'), [big, setBig] = useState(false), [auto, setAuto] = useState(localStorage.getItem('auto-run') === '1'), [want, setWant] = useState({ key: '', n: 0 }), [ran, setRan] = useState(''), made = ran ? JSON.parse(ran) as Ask : undefined
   const bare = (k: string) => { if (!k) return ''; const { spec: x, ...q } = JSON.parse(k) as Ask; return JSON.stringify([q, core(x)]) }, moved = useMemo(() => bare(state) !== bare(ran), [state, ran])  // a new name is not a new setting
   const run = (key = state) => { if (key) setWant(w => ({ key, n: w.n + 1 })) }
   const span = (a: string, b: string) => { last = { start: a, end: b, dataset }; setSpan([a, b]) }
@@ -153,10 +155,10 @@ export function Backtest(c: Ctx) {
         <li className={spec ? 'ok' : ''}><b>Une stratégie</b><span>{spec?.name ?? 'Décris-la en une phrase, ou prends-en une dans la bibliothèque.'}</span><button onClick={() => c.go('strategies')}>{spec ? 'Modifier' : 'Créer une stratégie'}</button></li>
         <li><b>Le test</b><span>Frais, stops et taille de position compris.</span><button className="primary" disabled={!state} onClick={() => run()}>Lancer le backtest</button></li></ol>}</div>
     : <div className={'sx-page p-inst' + (big ? ' big' : '')}><dl className="bt-heads">{heads.map(([k, v, w, t]) => <div key={k} className={tone(t)}><dt>{k}</dt><dd>{v}</dd><small>{w}</small></div>)}</dl>
-      <section className="st-panel sx-tile" style={{ gridArea: 'eq' }}><div className="tabs-line"><Tabs on={top} set={setTop} list={[['capital', 'Capital et drawdown'], ['price', 'Prix et trades'], ['versus', 'Face au benchmark']]} />
+      <section className="st-panel sx-tile" style={{ gridArea: 'eq' }}><div className="tabs-line"><Tabs on={top} set={setTop} list={[['capital', 'Capital et drawdown'], ['costs', 'Brut et net'], ['price', 'Prix et trades'], ['versus', 'Face au benchmark']]} />
           {top === 'price' && <span className="muted">{`${asset(dataset).label} ${asset(dataset).tf}${bars && r.first < new Date(bars.time[0] * 1000).toISOString().slice(0, 19) ? `, ${tr('prix affichés depuis le')} ${stamp(bars.time[0])}` : ''}`}</span>}
           <button className="grow-me" aria-pressed={big} title={big ? 'Revenir à la page entière' : 'Agrandir le graphique'} aria-label="Agrandir le graphique" onClick={() => setBig(!big)}>{big ? <Minimize2 size={13} /> : <Maximize2 size={13} />}</button></div>
-        <div className="st-in"><Keep on={top} show={{ versus: () => made ? <Against ask={made} reveal={!!r.split?.revealed} datasets={c.datasets} /> : null, capital: () => <Stack key={ran} r={r} pick={pick} />,
+        <div className="st-in"><Keep on={top} show={{ versus: () => made ? <Against ask={made} reveal={!!r.split?.revealed} datasets={c.datasets} /> : null, capital: () => <Stack key={ran} r={r} pick={pick} />, costs: () => <Costed r={r} />,
           price: () => <div className="st-monitor">{bars ? <Monitor key={dataset} bars={bars} r={fresh} clips={clips} pick={pick} lines={lines} onPick={setPick} step={near} /> : <Empty>Chargement des prix…</Empty>}</div> }} /></div></section>
       <Tile name="Statistiques" area="st"><Stats r={r} /></Tile>
       <Tile name="Résultat mensuel (%)" area="mo"><Months r={r} /></Tile>

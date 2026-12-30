@@ -67,7 +67,7 @@ La liste complète est dans [docs/FONCTIONS.md](docs/FONCTIONS.md).
 
 ## Un backtest qui évite de te mentir
 
-Une décision prise à la clôture s'exécute à l'ouverture suivante. Si le stop et l'objectif tombent dans la même bougie, le stop compte en premier. Les frais sont payés à l'entrée et à la sortie. Un second moteur, écrit à part, doit retrouver les mêmes trades.
+Une décision prise à la clôture s'exécute à l'ouverture suivante. Si le stop et l'objectif tombent dans la même bougie, le stop compte en premier. Les frais du marché testé (spread, glissement, commission, nuits) sont comptés d'office, et le backtest montre la courbe brute et la courbe nette. Un second moteur, écrit à part, doit retrouver les mêmes trades.
 
 Les stratégies fournies n'ont pas d'avantage démontré : ce sont des bases de travail. Les règles et les limites connues sont dans [docs/METHODE.md](docs/METHODE.md).
 

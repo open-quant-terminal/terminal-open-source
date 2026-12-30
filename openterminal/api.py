@@ -50,6 +50,7 @@ from . import (
     trades,
     update,
 )
+from . import costs as costing
 from . import library as market_library
 from .display import describe
 from .engine import Account, Costs, Result
@@ -481,11 +482,13 @@ class Money(BaseModel):
     spread_bps: float = Field(2, ge=0, le=1000)
     slippage_bps: float = Field(1, ge=0, le=1000)
     commission_bps: float = Field(1, ge=0, le=1000)
+    financing: float = Field(0, ge=0, le=100)
+    auto: bool = False  # the usual costs of the market tested, instead of the four above
 
-    def split(self) -> dict:
+    def split(self, dataset: str | None = None) -> dict:
         v = self.model_dump()
-        costs = {k: v.pop(k) for k in ("spread_bps", "slippage_bps", "commission_bps")}
-        return {"costs": Costs(**costs), "account": Account(**v)}
+        auto, own = v.pop("auto"), Costs(**{k: v.pop(k) for k in ("spread_bps", "slippage_bps", "commission_bps", "financing")})
+        return {"costs": costing.suggest(dataset)[0] if auto and dataset else own, "account": Account(**v)}
 
 
 class Test(BaseModel):
@@ -494,6 +497,13 @@ class Test(BaseModel):
     money: Money = Money()
     account: str | None = Field(None, max_length=120)  # a prop account: its rules decide which prices are allowed
     instrument: Literal["future"] | None = None  # "future" when real futures are wanted, whatever the account
+
+
+@app.get("/api/datasets/{name}/costs")
+def dataset_costs(name: str):
+    """What a trade usually costs on this market, and why."""
+    c, text = costing.suggest(name)
+    return {**asdict(c), "say": text}
 
 
 @app.get("/api/library")
@@ -683,7 +693,7 @@ def job_measure(q: Measure):
         for i, s in enumerate(wanted):
             try:
                 flow_check(*reads(s))
-                r = run(s, cache, **q.money.split())
+                r = run(s, cache, **q.money.split(q.dataset))
                 m = {k: r.metrics.get(k) for k in ("total_return", "sharpe", "max_drawdown", "profit_factor", "win_rate", "trades")}
                 curve = r.equity[np.linspace(0, len(r.equity) - 1, min(80, len(r.equity))).astype(int)]
                 done[s["id"]] = clean({**m, "curve": (curve / q.money.cash).round(5).tolist(), "dataset": q.dataset, "on": datetime.now(UTC).isoformat(),
@@ -715,7 +725,7 @@ def window(q: Period) -> tuple[Cache, int, int, int]:
 def known(q: Period) -> tuple[Result, Cache]:
     """The backtest on the bars it may read: the same trades as the Backtest screen."""
     cache, a, b, _ = window(q)
-    return report.tested(q.spec, cache, *q.money.split().values(), a, b)[:2]
+    return report.tested(q.spec, cache, *q.money.split(q.dataset).values(), a, b)[:2]
 
 
 def readable(q: Period) -> Cache:
@@ -756,14 +766,14 @@ def correlated(q: Names):
 @app.post("/api/report")
 def do_report(q: Period):
     day = lambda d: d.isoformat() if d else None  # noqa: E731
-    return Reply(report.full(q.spec, cache_for(q.dataset, q.spec), **q.money.split(), start=day(q.start), end=day(q.end), unseen=q.unseen, reveal=q.reveal))
+    return Reply(report.full(q.spec, cache_for(q.dataset, q.spec), **q.money.split(q.dataset), start=day(q.start), end=day(q.end), unseen=q.unseen, reveal=q.reveal))
 
 
 @app.post("/api/trades")
 def do_trades(q: Period):
     """What the list of trades does not say: how they live, when they win, what other exits would have given."""
     day = lambda d: d.isoformat() if d else None  # noqa: E731
-    return Reply(trades.review(q.spec, cache_for(q.dataset, q.spec), **q.money.split(), start=day(q.start), end=day(q.end), unseen=q.unseen, reveal=q.reveal))
+    return Reply(trades.review(q.spec, cache_for(q.dataset, q.spec), **q.money.split(q.dataset), start=day(q.start), end=day(q.end), unseen=q.unseen, reveal=q.reveal))
 
 
 @app.post("/api/analysis")
@@ -804,7 +814,7 @@ class Portfolio(BaseModel):
 @app.post("/api/portfolio")
 def do_portfolio(q: Portfolio):
     caches = [cache_for(i.dataset, i.spec) for i in q.items]
-    results = [run(i.spec, c, **q.money.split()) for i, c in zip(q.items, caches, strict=True)]
+    results = [run(i.spec, c, **q.money.split(i.dataset)) for i, c in zip(q.items, caches, strict=True)]
     seal = min(c.df["timestamp"].iloc[len(c.df) - max(1, int(len(c.df) * q.unseen))] for c in caches)  # the first bar any of these screens keeps aside
     return Reply(portfolio.combine(results, [str(i.spec.get("name", "?")) for i in q.items], q.method, 1 - q.unseen, q.reveal, seal))
 
@@ -822,7 +832,7 @@ def get_macro(part: str):
 @app.post("/api/introspect")
 def trades_map(q: Period):
     cache = readable(q)
-    return Reply(introspect.overview(run(q.spec, cache, **q.money.split()), cache, signals(q.spec, cache)[1]))
+    return Reply(introspect.overview(run(q.spec, cache, **q.money.split(q.dataset)), cache, signals(q.spec, cache)[1]))
 
 
 class OneTrade(Period):
@@ -831,7 +841,7 @@ class OneTrade(Period):
 
 @app.post("/api/introspect/trade")
 def one_trade(q: OneTrade):
-    return Reply(introspect.explain(q.spec, readable(q), q.k, **q.money.split()))
+    return Reply(introspect.explain(q.spec, readable(q), q.k, **q.money.split(q.dataset)))
 
 
 class Rules(BaseModel):
@@ -992,7 +1002,7 @@ class Screen(BaseModel):
 def job_screen(q: Screen):
     prices, cache = market_library.used(q.dataset, q.account, None, q.instrument), cache_for(q.dataset)
     specs = library() if q.source == "library" else generate(q.count, q.seed, usable=drawable)
-    return submit("screen", len(specs), lambda tick: {**research.screen(specs, cache, min_trades=q.min_trades, tell=tick, **q.money.split()), **prices})
+    return submit("screen", len(specs), lambda tick: {**research.screen(specs, cache, min_trades=q.min_trades, tell=tick, **q.money.split(q.dataset)), **prices})
 
 
 class PropSearch(BaseModel):
@@ -1027,7 +1037,7 @@ def job_prop(q: PropSearch):
         if got["note"]:
             prices["data"]["warnings"].insert(0, got["note"])
         tick(0, live={"data": prices["data"]})
-        out = prop.search(specs, cache_for(name), rules, tell=tick, **q.money.split())
+        out = prop.search(specs, cache_for(name), rules, tell=tick, **q.money.split(name))
         return {**out, "dataset": name, **prices}
     return submit("prop", len(specs), work)
 
@@ -1063,7 +1073,7 @@ def job_optimize(q: Optim):
     validate(q.spec)
     prices = market_library.used(q.dataset, q.account, None, q.instrument)
     return submit("optimize", q.budget, lambda tick: {
-        **optimize(q.spec, cache, q.engine, q.budget, q.seed, 1 - q.unseen, min_trades=q.min_trades, tell=tick, relief=True, **q.money.split()), **prices})
+        **optimize(q.spec, cache, q.engine, q.budget, q.seed, 1 - q.unseen, min_trades=q.min_trades, tell=tick, relief=True, **q.money.split(q.dataset)), **prices})
 
 
 @app.post("/api/jobs/compare")
@@ -1077,7 +1087,7 @@ def job_compare(q: Optim):
     def work(tick):
         rows = []
         for i, e in enumerate(ENGINES):
-            r = optimize(q.spec, cache, e, min(q.budget, 500), q.seed, 1 - q.unseen, min_trades=q.min_trades, **q.money.split())
+            r = optimize(q.spec, cache, e, min(q.budget, 500), q.seed, 1 - q.unseen, min_trades=q.min_trades, **q.money.split(q.dataset))
             rows.append({k: r[k] for k in ("engine", "distinct", "train_sharpe", "test_sharpe", "deflated_sharpe", "spec", "enough_trades")})
             tick(i + 1, stage="compare", log=("engine", {"name": e, "train": r["train_sharpe"], "test": r["test_sharpe"]}))
         return {"rows": rows, **prices}
@@ -1094,7 +1104,7 @@ def job_walk(q: Walk):
     cache = Cache(cache.df.iloc[:report.split_at(cache, unseen=q.unseen)[1]].reset_index(drop=True))
     validate(q.spec)
     prices = market_library.used(q.dataset, q.account, None, q.instrument)
-    return submit("walkforward", q.folds, lambda tick: {**research.walk_forward(q.spec, cache, q.folds, q.engine, q.budget, q.seed, tell=tick, **q.money.split()), **prices})
+    return submit("walkforward", q.folds, lambda tick: {**research.walk_forward(q.spec, cache, q.folds, q.engine, q.budget, q.seed, tell=tick, **q.money.split(q.dataset)), **prices})
 
 
 class Solid(Period):
@@ -1106,7 +1116,7 @@ def job_robust(q: Solid):
     validate(q.spec)
     cache = readable(q)
     prices = market_library.used(q.dataset, q.account, None, q.instrument)
-    return submit("robust", robust.steps(q.spec), lambda tick: {**robust.full(q.spec, cache, tries=q.tries, progress=tick, **q.money.split()), **prices})
+    return submit("robust", robust.steps(q.spec), lambda tick: {**robust.full(q.spec, cache, tries=q.tries, progress=tick, **q.money.split(q.dataset)), **prices})
 
 
 # ---------------------------------------------------------------- paper trading

@@ -31,4 +31,4 @@ def about():
 def job_tribunal(q: Trial):
     cache = cache_for(q.dataset, q.spec)
     tribunal.validate(q.spec)
-    return submit("tribunal", 100, lambda tell: tribunal.judge(q.spec, cache, unseen=q.unseen, reveal=q.reveal, tries=q.tries, mode=q.mode, seed=q.seed, tell=tell, **q.money.split()))
+    return submit("tribunal", 100, lambda tell: tribunal.judge(q.spec, cache, unseen=q.unseen, reveal=q.reveal, tries=q.tries, mode=q.mode, seed=q.seed, tell=tell, **q.money.split(q.dataset)))

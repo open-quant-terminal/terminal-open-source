@@ -162,6 +162,7 @@ ALLOCATION = {account.allocation!r}  # {t("part du capital investie quand il n'y
 MAX_LEVERAGE = {account.max_leverage!r}
 ALLOW_SHORT = {account.allow_short!r}
 SPREAD_BPS, SLIPPAGE_BPS, COMMISSION_BPS = {costs.spread_bps!r}, {costs.slippage_bps!r}, {costs.commission_bps!r}
+FINANCING = {costs.financing!r}  # {t("% par an de la position, payé chaque nuit", "% per year of the position, paid each night")}
 STOP_ATR, TARGET_ATR = {float(spec.get("sl_atr", 0))!r}, {float(spec.get("tp_atr", 0))!r}  # {t("0 = aucun", "0 = none")}
 
 
@@ -187,8 +188,10 @@ def columns(x):
 def backtest(df):
     target, stop, goal = compute(df)
     o, h, low, c = (df[k].to_numpy("float64") for k in ("open", "high", "low", "close"))
+    day = df["timestamp"].astype("int64").to_numpy() // (86400 * 10**9)
+    nights = np.diff(day, prepend=day[:1]) * (FINANCING / 100 / 365)
     equity, _, _, _, trades = _run(o, h, low, c, target, stop, goal, float(CASH), float(RISK), float(ALLOCATION), float(MAX_LEVERAGE), ALLOW_SHORT,
-                                   (SPREAD_BPS / 2 + SLIPPAGE_BPS) / 1e4, COMMISSION_BPS / 1e4)
+                                   (SPREAD_BPS / 2 + SLIPPAGE_BPS) / 1e4, COMMISSION_BPS / 1e4, nights)
     when = df["timestamp"].reset_index(drop=True)
     table = pd.DataFrame([{{"entry_time": when[int(t[0])], "exit_time": when[int(t[1])], "side": int(t[2]), "entry": t[3], "exit": t[4], "size": t[5], "pnl": t[6],
                            "reason": ("signal", "stop", "target", "end")[int(t[7])]}} for t in trades],

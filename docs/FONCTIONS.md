@@ -16,6 +16,7 @@
   - *Robustesse* : quatre questions, oui ou non : frais doublés, réglages voisins, autres stops, hasard.
   - *Taille de position* : croissance et chute selon la taille, avec Kelly et demi-Kelly.
   - *Heures et jours* : résultat selon le moment d'entrée.
+- **Brut et net** : dans le backtest, la courbe sans aucun frais à côté de la courbe après frais, avec le total payé en spread, glissement, commission et nuits. Les frais du marché testé s'appliquent seuls, tu peux mettre les tiens.
 - **Face au benchmark** : dans le backtest, ta stratégie à côté du même marché acheté et gardé, ou d'un indice, avec l'alpha et s'il dépasse le hasard.
 - **Recherche par objectif** : tu donnes un but, un compte et une limite de perte. Le terminal fabrique des stratégies, trie, affine, écarte les doublons, puis ouvre une seule fois une période jamais vue. Il dit aussi quand il ne trouve rien de solide.
 - **Tribunal** : douze épreuves jugent une stratégie, avec des règles écrites d'avance : hasard, frais doublés, retard d'une bougie, nombre d'essais, période jamais vue…

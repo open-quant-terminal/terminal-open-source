@@ -5,7 +5,7 @@ import numpy as np
 from numba import njit
 
 from .display import describe
-from .engine import REASONS, Account, Costs, Result
+from .engine import REASONS, Account, Costs, Result, paid
 from .indicators import CATALOG, Cache
 from .strategy import SIDES, _all, _operand, run, signals
 
@@ -88,7 +88,7 @@ def explain(spec: dict, cache: Cache, k: int, costs: Costs = Costs(), account: A
         "time": (df["timestamp"].astype("int64") // 10**9).tolist(), **{c: df[c].tolist() for c in ("open", "high", "low", "close", "volume")},
         "side": side, "entry": t[3], "exit": t[4], "size": t[5], "pnl": t[6], "reason": REASONS[int(t[7])],
         "stop": t[3] - side * d if d > 0 else None, "goal": t[3] + side * g if g > 0 else None,
-        "costs": float((t[3] + t[4]) * t[5] * (costs.commission_bps / 1e4 + costs.fill())),
+        "costs": float(sum(x[0] for x in paid(res.trades[k:k + 1], costs).values())),
         "trade": overview(Result(res.timestamps, res.equity, res.worst, res.position, res.trades[k:k + 1], {}), cache, stop)[0],
         "entry_rules": rows(name, decide), "exit_rules": exits if any(r["ok"] for r in exits) else opposite, "series": series, "display": {s["name"]: describe(s["name"]) for s in series},
         "held": (np.sign(target[a:b]) == side).tolist(),

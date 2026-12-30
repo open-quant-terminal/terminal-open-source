@@ -2246,6 +2246,7 @@ export const SERVER: Record<string, string> = {
   "Elle perd déjà avec les frais prévus. Doublés, ils la mènent à {r:%}. Tu n'avais mis aucun frais, on a pris des frais ordinaires.": "It already loses at the planned costs. Doubled, they bring it to {r:%}. You had set no costs, so ordinary ones were used.",
 }
 export const SERVER_RULES: [RegExp, string][] = [
+  [new RegExp("^(\\d+) modifiés?$"), "$1 changed"],
   [new RegExp("^Écart médian au prix (.+)$"), "Median distance to price $1"],
   [new RegExp("^Export inconnu : (.*)\\. Choisis (.+)\\.$"), "Unknown export: $1. Choose $2."],
   [new RegExp("^Unité de temps de (\\d+) minutes non prise en charge\\. Choisis 1, 5, 15, 30, 60, 240 ou 1440 minutes\\.$"), "Timeframe of $1 minutes not supported. Choose 1, 5, 15, 30, 60, 240 or 1440 minutes."],

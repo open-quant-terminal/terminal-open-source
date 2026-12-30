@@ -20,4 +20,4 @@ class Season(BaseModel):
 
 @router.post("/api/seasonality")
 def study(q: Season):
-    return Reply(seasonality.study(cache_for(q.dataset).df, q.clock, q.money.split()["costs"], share=1 - q.unseen, reveal=q.reveal))
+    return Reply(seasonality.study(cache_for(q.dataset).df, q.clock, q.money.split(q.dataset)["costs"], share=1 - q.unseen, reveal=q.reveal))

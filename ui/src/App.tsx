@@ -14,7 +14,7 @@ import { lookNow, onLook, setLook } from './design'
 import { bySource, opener, useFeeds } from './Feeds'
 import { Gather } from './Library'
 import { Introspection } from './Introspection'
-import { DEFAULT, LABELS, asset, loadKept, title } from './Kit'
+import { LABELS, asset, loadKept, restored, title } from './Kit'
 import { Assistant, Paper } from './Live'
 import { locale, tr } from './lang'
 import { Macro, useClock } from './Macro'
@@ -71,7 +71,7 @@ export function App() {
   const [layers, setLayers] = useState<Layer[]>([])
   const [spec, setSpec] = useState<Spec | undefined>(LAST.spec)
   const [test, setTest] = useState<Test>()
-  const [money, setMoney] = useState<Money>({ ...DEFAULT, ...LAST.money, currency: LAST.money?.currency || DEFAULT.currency }), [unseen, setUnseen] = useState(LAST.unseen ?? .3), [turn, setTurn] = useState(0), refresh = useCallback(() => setTurn(n => n + 1), [])
+  const [money, setMoney] = useState<Money>(restored(LAST.money)), [unseen, setUnseen] = useState(LAST.unseen ?? .3), [turn, setTurn] = useState(0), refresh = useCallback(() => setTurn(n => n + 1), [])
   const [error, setError] = useState('')
   const [sheet, openSheet] = useState(''), [find, setFind] = useState(false), [launch, setLaunch] = useState(0)
   const [tick, setTick] = useState<Tick>(), [feed, setFeed] = useState<{ ms?: number; error?: string }>()

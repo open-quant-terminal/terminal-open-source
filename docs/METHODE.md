@@ -14,7 +14,26 @@
 
 Le moteur est comparé à un second moteur écrit à part sur des centaines de stratégies.
 
-Limites connues : pas de coût de financement des positions gardées la nuit, pas de carnet d'ordres, et la perte du jour du simulateur prop firm utilise le pire point de chaque bougie, sans connaître l'ordre exact des prix à l'intérieur.
+## Frais
+
+Chaque test paie le spread, le glissement, la commission et les nuits. Par défaut, le terminal applique les frais habituels du marché testé, sans réglage à faire. Ce sont des estimations pour un petit compte (décembre 2026) : tape ceux de ton broker pour les remplacer, le bouton *Auto* revient aux frais du marché.
+
+| Marché | Spread et glissement | Commission par côté | Nuits, par an |
+| --- | --- | --- | --- |
+| Futures | 1 tick et un demi-tick | 3$ par contrat standard (10$ sur Bitcoin et Ethereum) | 0 |
+| Forex et métaux au comptant | 0.3 à 5 pb selon la paire, puis 0.3 pb | 0.35 pb | 1% |
+| CFD et indices | 1 à 5 pb pour les plus courants, puis 1 pb | 0 | 3% |
+| Crypto au comptant | 1 à 4 pb, puis 1 à 3 pb | selon la plateforme, 0.07% à 0.60% | 0 |
+| Crypto perpétuels | 1 à 4 pb, puis 1 à 3 pb | selon la plateforme, 0.03% à 0.06% | 0 |
+| Actions américaines | 1 cent, puis 1 pb | un demi-cent par action | 0 |
+
+Ce qui manque : le taux directeur des CFD, l'écart de taux entre deux devises, le financement des perpétuels et l'emprunt d'actions pour vendre. Les frais d'aujourd'hui sont appliqués à tout l'historique. Les réglages sont dans `openterminal/costs.py`.
+
+L'onglet *Brut et net* du backtest rejoue les mêmes règles sans aucun frais et montre l'écart. Les deux courbes s'arrêtent avant la période jamais vue.
+
+## Limites
+
+Limites connues : pas de carnet d'ordres, et la perte du jour du simulateur prop firm utilise le pire point de chaque bougie, sans connaître l'ordre exact des prix à l'intérieur.
 
 ## Comment les indicateurs sont contrôlés
 

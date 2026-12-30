@@ -18,6 +18,7 @@ EXACT = Costs(0, 0, 0)
 class Twin:
     def __init__(self, bars, target, sl, tp, costs, account):
         self.rows = list(bars[["open", "high", "low", "close"]].itertuples(index=False, name=None))
+        self.days = [t.date() for t in bars["timestamp"]]
         self.target, self.sl, self.tp, self.costs, self.account = target, sl, tp, costs, account
         self.cash, self.held, self.log, self.equity, self.worst, self.muted = account.cash, None, [], [], [], None
 
@@ -44,6 +45,10 @@ class Twin:
         self.equity.append(self.cash)
         self.worst.append(self.cash)
         for i in range(1, len(self.rows)):
+            if self.held:  # one night for each midnight between the two bars, on the value at the last close
+                night = (self.days[i] - self.days[i - 1]).days * self.costs.financing * 0.01 / 365 * self.rows[i - 1][3] * self.held["size"]
+                self.cash -= night
+                self.held["fee"] += night
             opening, high, low, close = self.rows[i]
             wish, new = int(self.target[i - 1]), False
             if wish in (2, -2):
@@ -124,7 +129,7 @@ def test_two_engines_agree(part):
     cache, total = Cache(bars), 0
     accounts = [Account(), Account(risk=0.05, max_leverage=20), Account(allow_short=False), Account(allocation=8, max_leverage=30)]
     for k, spec in enumerate([*generate(60, part), *library()[part::40]]):
-        total += same(bars, *signals(spec, cache), Costs(k % 5, k % 3, k % 4), accounts[k % 4])
+        total += same(bars, *signals(spec, cache), Costs(k % 5, k % 3, k % 4, k % 3 * 6.0), accounts[k % 4])
     assert total > 1500
 
 

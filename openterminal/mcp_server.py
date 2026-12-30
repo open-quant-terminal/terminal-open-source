@@ -10,6 +10,7 @@ import json
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
+from . import costs as costing
 from . import data, robust
 from .api import Money, clean
 from .indicators import CATALOG, Cache
@@ -55,7 +56,7 @@ def current_view() -> dict:
         out = cache.get(i["name"], i.get("params"))
         i["last_values"] = {o: x[-5:].tolist() for o, x in zip(CATALOG[i["name"]].outputs, out, strict=True)}
     if v.get("strategy"):
-        v["result"] = {"unseen_share_left_out": v.get("unseen", 0.3), **run(v["strategy"], learned(cache, v.get("unseen", 0.3)), **Money(**v["money"]).split()).metrics}
+        v["result"] = {"unseen_share_left_out": v.get("unseen", 0.3), **run(v["strategy"], learned(cache, v.get("unseen", 0.3)), **Money(**v["money"]).split(v["dataset"])).metrics}
     return clean(v)
 
 
@@ -83,8 +84,8 @@ def compute_indicator(dataset: str, name: str, params: dict | None = None, count
 
 @tool
 def backtest_strategy(dataset: str, spec: dict, reveal: bool = False) -> dict:
-    """Backtests a JSON strategy with default costs, on the first 70% of the prices. Take the format from the strategy in current_view."""
-    r = run(spec, learned(Cache(data.load(dataset)), reveal=reveal))
+    """Backtests a JSON strategy with the usual costs of this market, on the first 70% of the prices. Take the format from the strategy in current_view."""
+    r = run(spec, learned(Cache(data.load(dataset)), reveal=reveal), costing.suggest(dataset)[0])
     return clean({"unseen_part": "included" if reveal else "left out", "metrics": r.metrics, "last_trades": r.trades_table()[-20:]})
 
 
@@ -93,7 +94,7 @@ def optimize_strategy(dataset: str, spec: dict, engine: str = "bayes_tpe", budge
     """Optimises on the first 70% and reports the unseen 30%. An unknown engine returns the list."""
     if engine not in ENGINES:
         return {"available": {k: v[0] for k, v in ENGINES.items()}}
-    r = optimize(spec, Cache(data.load(dataset)), engine, min(budget, 500))
+    r = optimize(spec, Cache(data.load(dataset)), engine, min(budget, 500), costs=costing.suggest(dataset)[0])
     r.pop("history")
     return clean(r)
 
@@ -101,7 +102,7 @@ def optimize_strategy(dataset: str, spec: dict, engine: str = "bayes_tpe", budge
 @tool
 def check_strategy(dataset: str, spec: dict, tries: int = 1) -> dict:
     """Looks for the usual illusions: luck, costs, fragile settings, market regimes, other periods. Reads the first 70% of the prices only. `tries` = how many strategies were tried before this one."""
-    r = robust.full(spec, learned(Cache(data.load(dataset))), tries=max(1, tries))
+    r = robust.full(spec, learned(Cache(data.load(dataset))), costs=costing.suggest(dataset)[0], tries=max(1, tries))
     for k in ("time", "price", "kind"):
         r["regimes"].pop(k)
     return clean({k: r[k] for k in ("metrics", "checks", "passed", "regimes", "periods")})

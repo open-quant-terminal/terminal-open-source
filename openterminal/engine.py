@@ -6,6 +6,7 @@ Conventions, all on the pessimistic side:
 - when stop and target are both inside one bar, the stop is assumed to be hit first;
 - a gap through the stop fills at the open, not at the stop; a gap through the target fills at the target;
 - spread, slippage and commission are paid on every fill, including the last one;
+- a position kept overnight pays its financing at each change of day (UTC), weekends included, on its value at the last close;
 - after a stop or a target, the same side is traded again only on a new signal (target 2 or -2), never because the old one still holds;
 - a position that empties the account inside a bar is closed there.
 """
@@ -25,9 +26,17 @@ class Costs:
     spread_bps: float = 2.0
     slippage_bps: float = 1.0
     commission_bps: float = 1.0
+    financing: float = 0.0  # percent per year of the position's value, paid for each night by both sides
 
     def fill(self) -> float:
         return (self.spread_bps / 2 + self.slippage_bps) / 1e4
+
+    def free(self) -> bool:
+        return self.fill() + self.commission_bps + self.financing == 0
+
+    def times(self, fills: float, rest: float) -> Costs:
+        """Dearer or cheaper: spread and slippage on one side, commission and nights on the other."""
+        return Costs(self.spread_bps * fills, self.slippage_bps * fills, self.commission_bps * rest, self.financing * rest)
 
 
 @dataclass(frozen=True)
@@ -47,7 +56,7 @@ def _record(trades, k, first, last, side, entry, leave, size, pnl, why):
 
 
 @njit(cache=True)
-def _run(o, h, low, c, target, sl, tp, cash, risk, alloc, max_lev, short_ok, fill, comm):
+def _run(o, h, low, c, target, sl, tp, cash, risk, alloc, max_lev, short_ok, fill, comm, nights):
     n = len(c)
     equity = np.empty(n)
     worst = np.empty(n)  # lowest point inside each bar, never above the close
@@ -61,6 +70,10 @@ def _run(o, h, low, c, target, sl, tp, cash, risk, alloc, max_lev, short_ok, fil
     blocked = 0
     equity[0] = worst[0] = best[0] = cash
     for i in range(1, n):
+        if pos != 0 and nights[i] > 0:  # nights: share of the position's value paid between the last bar and this one
+            due = c[i - 1] * size * nights[i]
+            cash -= due
+            fee_in += due
         want = target[i - 1]
         fresh = abs(want) == 2  # the entry signal has just appeared: it reopens the way in after a stop or a target
         want = np.sign(want)
@@ -152,6 +165,21 @@ class Result:
                 for t in (self.trades[-last:] if last else self.trades)]
 
 
+def nights_of(ts: pd.Series, financing: float) -> np.ndarray:
+    """Share of a position's value paid when each bar opens: one night for each change of day since the bar before."""
+    day = ts.dt.as_unit("s").astype("int64").to_numpy() // 86400
+    return np.diff(day, prepend=day[:1]) * (financing / 100 / 365)
+
+
+def paid(trades: np.ndarray, costs: Costs) -> dict[str, np.ndarray]:
+    """What each trade paid, by kind of cost, in money."""
+    moved = (trades[:, 3] + trades[:, 4]) * trades[:, 5]
+    fee = moved * costs.commission_bps / 1e4
+    held = (trades[:, 4] - trades[:, 3]) * trades[:, 2] * trades[:, 5] - fee - trades[:, 6]  # what is missing from the result
+    return {"spread": moved * costs.spread_bps / 2e4, "slippage": moved * costs.slippage_bps / 1e4, "commission": fee,
+            "financing": np.maximum(held, 0) if costs.financing else np.zeros(len(trades))}
+
+
 def backtest(df: pd.DataFrame, target: np.ndarray, sl: np.ndarray | None = None, tp: np.ndarray | None = None,
              costs: Costs = Costs(), account: Account = Account()) -> Result:
     n = len(df)
@@ -166,6 +194,7 @@ def backtest(df: pd.DataFrame, target: np.ndarray, sl: np.ndarray | None = None,
     equity, worst, best, position, trades = _run(
         o, h, low, c, np.asarray(target, "int64"), zeros if sl is None else np.asarray(sl, "float64"),
         zeros if tp is None else np.asarray(tp, "float64"), float(account.cash), float(account.risk),
-        float(account.allocation), float(account.max_leverage), account.allow_short, costs.fill(), costs.commission_bps / 1e4)
+        float(account.allocation), float(account.max_leverage), account.allow_short, costs.fill(), costs.commission_bps / 1e4,
+        nights_of(df["timestamp"], costs.financing) if costs.financing else zeros)
     from .metrics import compute
     return Result(df["timestamp"], equity, worst, position, trades, compute(df["timestamp"], equity, position, trades), best)

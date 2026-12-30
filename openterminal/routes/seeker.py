@@ -39,6 +39,6 @@ def job_seeker(q: Goal):
     frames = {n: cache_for(n).df for n in dict.fromkeys(q.datasets)}
     for n, df in frames.items():
         seeker.market(n, df, q.goal)  # says now what is missing, not at the end of a queue
-    m = q.money.split()
+    costs, account = {n: q.money.split(n)["costs"] for n in frames}, q.money.split()["account"]
     return submit("seeker", 100, lambda tell: {
-        **seeker.search(q.goal, frames, q.account, q.minutes, q.max_loss, m["costs"], m["account"], q.seed, q.attempts, q.finalists, drawable, True, tell), **prices})
+        **seeker.search(q.goal, frames, q.account, q.minutes, q.max_loss, costs, account, q.seed, q.attempts, q.finalists, drawable, True, tell), **prices})

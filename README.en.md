@@ -67,7 +67,7 @@ The full list, in French, is in [docs/FONCTIONS.md](docs/FONCTIONS.md).
 
 ## A backtest that tries not to lie to you
 
-A decision made at the close is executed at the next open. If the stop and the target fall in the same candle, the stop counts first. Fees are paid on entry and exit. A second engine, written separately, must find the same trades.
+A decision made at the close is executed at the next open. If the stop and the target fall in the same candle, the stop counts first. The costs of the market tested (spread, slippage, commission, nights) are counted by default, and the backtest shows both the gross and the net curve. A second engine, written separately, must find the same trades.
 
 The strategies provided have no proven edge: they are starting points.
 

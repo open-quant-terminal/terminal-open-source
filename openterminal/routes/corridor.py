@@ -172,7 +172,7 @@ def compare(q: Compare):
         if len({(t["symbol"], t["currency"]) for t in rows}) > 1:
             raise ValueError("Ce journal contient plusieurs marchés. Choisis celui de la stratégie.")
         live = corridor.table(rows, q.cash, q.factor)
-        spec, money, start = q.spec, q.money.split(), live["entry"].iloc[0]
+        spec, money, start = q.spec, q.money.split(q.dataset), live["entry"].iloc[0]
         costs, account = money["costs"], money["account"]
     if q.dataset is None:
         raise ValueError("Choisis le marché du backtest.")

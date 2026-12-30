@@ -32,7 +32,7 @@ def targets():
 def do_export(q: Export):
     """Code, warnings, and the proof: the same calculations run on the last bars, trade by trade against the engine."""
     cache = cache_for(q.dataset, q.spec)
-    m, money = minutes_of(cache.df), q.money.split()
+    m, money = minutes_of(cache.df), q.money.split(q.dataset)
     out = exporters.export(q.spec, q.target, m, (data.source(q.dataset) or {}).get("symbol") or q.dataset, **money, lang=q.lang)
     if q.check:
         c = exporters.check(q.spec, cache.df, m, **money)
@@ -46,7 +46,7 @@ def do_export(q: Export):
 
 
 def _trades(q: Test):
-    cache, money = cache_for(q.dataset, q.spec), q.money.split()
+    cache, money = cache_for(q.dataset, q.spec), q.money.split(q.dataset)
     return cache.df, compare.ours(run(q.spec, cache, **money), money["costs"]), money["costs"]
 
 

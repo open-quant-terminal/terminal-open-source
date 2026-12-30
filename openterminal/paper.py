@@ -14,6 +14,7 @@ from datetime import UTC, datetime
 import numpy as np
 import pandas as pd
 
+from . import costs as costing
 from .connectors import CONNECTORS, SourceLimit
 from .data import TIMEFRAMES, home, load, names, normalize, safe_name, save
 from .engine import Account, Costs, Result, backtest
@@ -56,6 +57,8 @@ def start(spec: dict, connector: str, symbol: str, tf: str, money: dict | None =
         raise ValueError("cash must be positive")
     sid = uuid.uuid4().hex[:10]
     bars = _opening(connector, symbol, tf)
+    if (money or {}).get("auto"):
+        costs = costing.for_feed(connector, symbol, tf, float(bars["close"].iloc[-1]))
     save(f"paper-{sid}", bars)
     with _lock:
         all_ = sessions()

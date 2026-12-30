@@ -13,7 +13,7 @@ export type Indicator = { display?: Display;  name: string; label: string; what:
 export type Trade = { entry_time: string; exit_time: string; side: number; entry: number; exit: number; size: number; pnl: number; reason: string }
 export type Test = { metrics: Record<string, number | null>; trades: Trade[]; trades_total: number; tunables: string[]; time: number[]; equity: number[] }
 export type Connector = { id: string; label: string; note: string; keys: { name: string; set: boolean }[]; example: string; ready: boolean; group: string; live: boolean; popular: string[]; page: string; catalogue: boolean }
-export type Money = { cash: number; risk: number; allocation: number; max_leverage: number; allow_short: boolean; spread_bps: number; slippage_bps: number; commission_bps: number; currency?: string }
+export type Money = { cash: number; risk: number; allocation: number; max_leverage: number; allow_short: boolean; spread_bps: number; slippage_bps: number; commission_bps: number; /** Percent per year for the nights. */ financing?: number; /** Costs of the market tested, instead of the ones above. */ auto?: boolean; currency?: string }
 
 export async function api<T>(path: string, body?: unknown): Promise<T> {
   const form = body instanceof FormData

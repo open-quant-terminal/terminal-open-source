@@ -31,7 +31,6 @@ So a true but modest edge often gets « Échec » on this length of history: it 
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
 
 import numpy as np
 
@@ -175,11 +174,11 @@ class Court:
             "kind": "dots", "samples": x[:1500].round(5).tolist(), "real": self.net, "mark": float(np.percentile(x, 95)), "unit": "share"}
 
     def costs_(self):
-        free = self.costs.fill() + self.costs.commission_bps == 0
+        free = self.costs.free()
         base, s = Costs() if free else self.costs, signals(self.spec, self.cache)
         y = []
         for t in TIMES:
-            c = replace(base, spread_bps=base.spread_bps * t, slippage_bps=base.slippage_bps * t, commission_bps=base.commission_bps * t)
+            c = base.times(t, t)
             y.append(backtest(self.cache.df, *s, c, self.account).metrics["total_return"])
             self.live(len(y) / len(TIMES), x=list(TIMES[:len(y)]), y=list(y))
         double = y[TIMES.index(2.0)]

@@ -238,7 +238,7 @@ def describe(name: str) -> dict:
     out = {"name": name, "label": label, **n, "instrument_label": INSTRUMENTS[n["instrument"]], "bars": size, "start": start, "end": end,
            "tick": tick[0] if tick else None, "tick_bps": None, "warnings": []}
     if tick:
-        out["tick_bps"] = round(tick[0] / _last(name) * 1e4, 3)
+        out["tick_bps"] = round(tick[0] / last_price(name) * 1e4, 3)
     if n["instrument"] == "future" and n["connector"] == "yahoo":
         out["warnings"].append(ROLL)
     if n["instrument"] == "future" and n["asset"] in ("usdjpy", "usdcad", "usdchf"):
@@ -246,7 +246,7 @@ def describe(name: str) -> dict:
     return out
 
 
-def _last(name: str) -> float:
+def last_price(name: str) -> float:
     return float(pd.read_parquet(data._path(name), columns=["close"])["close"].iloc[-1])
 
 

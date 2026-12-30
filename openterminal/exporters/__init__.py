@@ -58,6 +58,8 @@ NOTES = {
         "Spread, commission and swap are those of your broker. The terminal does not count swaps."),
     "mql5_start": ("Au démarrage, le robot attend un nouveau signal : il ne rejoint pas une position déjà en cours dans le backtest.",
         "At the start, the robot waits for a new signal: it does not join a position already open in the backtest."),
+    "nights": ("Le coût des nuits compté par le terminal n'est pas dans ce code. Le résultat sera un peu trop beau pour les positions gardées longtemps.",
+               "The cost of nights counted by the terminal is not in this code. The result will be a little too good for positions held for long."),
     "ninja_safe": ("EnableTrading est à false : aucun ordre en temps réel tant que tu ne le changes pas. Le Strategy Analyzer fonctionne quand même.",
                    "EnableTrading is false: no real-time order until you change it. The Strategy Analyzer still works."),
     "ninja_cost": ("Commission et glissement se règlent dans NinjaTrader. Sans ce réglage, le test est gratuit, donc trop beau.",
@@ -106,7 +108,7 @@ def header(spec, target, minutes, market, costs, account, fr, keys, extra, day) 
     out += [f"{t('Stop', 'Stop')} : {float(spec.get('sl_atr', 0)):g} ATR, {t('objectif', 'target')} : {float(spec.get('tp_atr', 0)):g} ATR, ATR {int(spec.get('atr', 14))}. 0 = {t('aucun', 'none')}",
             f"{t('Risque', 'Risk')} : {100 * account.risk:g} %, {t('levier maximal', 'maximum leverage')} : {account.max_leverage:g}",
             f"{t('Coûts du backtest', 'Costs of the backtest')} : spread {costs.spread_bps:g} bps, {t('glissement', 'slippage')} {costs.slippage_bps:g} bps, "
-            f"commission {costs.commission_bps:g} bps", ""]
+            f"commission {costs.commission_bps:g} bps, {t('nuits', 'nights')} {costs.financing:g} % {t('par an', 'per year')}", ""]
     return out + [NOTES["promise"][not fr], *(NOTES[k][not fr] for k in keys), *extra]
 
 
@@ -123,7 +125,7 @@ def export(spec: dict, target: str, minutes: int, market: str = "", costs: Costs
                 raise ValueError("Une condition contient un nombre infini ou absent. Corrige la valeur.")
     fr, t = lang != "en", TARGETS[target]
     try:
-        keys = notes_for(target, spec, minutes)
+        keys = notes_for(target, spec, minutes) + (["nights"] if costs.financing and target != "python" else [])
         args = (spec, minutes, costs, account)
         if target == "python":
             check_settings(spec)

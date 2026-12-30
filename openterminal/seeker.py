@@ -191,14 +191,16 @@ def opened(name: str, start: str, end: str, add: int) -> int:
 
 
 class Search:
-    def __init__(self, goal: str, markets: dict[str, pd.DataFrame], account: str | None, seconds: float, loss: float, costs: Costs, money: Account, seed: int, most: int, finalists: int,
+    def __init__(self, goal: str, markets: dict[str, pd.DataFrame], account: str | None, seconds: float, loss: float, costs: Costs | dict[str, Costs],
+                 money: Account, seed: int, most: int, finalists: int,
                  usable: Callable[[dict], bool], remember: bool, tell: Callable):
         self.rules = rules_for(goal, account)
         if not markets:
             raise ValueError("Choisis au moins un marché déjà chargé.")
         self.goal, self.account, self.seed, self.most, self.finalists, self.usable, self.remember, self.tell = goal, account, seed, most, finalists, usable, remember, tell
         self.markets = [market(n, d, goal) for n, d in markets.items()]
-        self.costs, self.money = costs, replace(money, risk=loss)
+        self.costs = costs if isinstance(costs, dict) else dict.fromkeys(markets, costs)  # each market pays its own
+        self.money = replace(money, risk=loss)
         self.begin, self.seconds = time.monotonic(), seconds
         self.attempts, self.kept = 0, []
         self.sharpes: list[float] = []
@@ -235,7 +237,7 @@ class Search:
             m.past._store.clear()
         self.attempts += count
         try:
-            r = run(spec, m.past, self.costs, self.money)
+            r = run(spec, m.past, self.costs[m.name], self.money)
         except ValueError:
             return None, False
         n, eq = len(r.trades), r.equity
@@ -312,7 +314,7 @@ class Search:
     # ------------------------------------------------ fewer and better
 
     def moves(self, f: Found) -> pd.Series:
-        eq = run(f.spec, f.market.past, self.costs, self.money).equity
+        eq = run(f.spec, f.market.past, self.costs[f.market.name], self.money).equity
         s = f.market.starts
         last = eq[np.r_[s[1:] - 1, len(eq) - 1]]
         return pd.Series(last / np.r_[eq[0], last[:-1]] - 1, index=f.market.past.df["timestamp"].iloc[s].dt.floor("D"))
@@ -383,7 +385,7 @@ class Search:
                 before += opened(m.name, ts.iloc[m.k].isoformat(), ts.iloc[-1].isoformat(), mine)
         for f in rows:
             m, money = f.market, replace(self.money, risk=self.money.risk * f.scale)
-            r = run(f.spec, m.whole, self.costs, money)
+            r = run(f.spec, m.whole, self.costs[m.name], money)
             x = bar_returns(r.equity)[m.k - 1:]
             sheets.append({"id": f.id, "name": f.name, "family": f.family, "dataset": m.name, "spec": {**f.spec, "name": f.name, "id": f.id}, "risk": money.risk, "found": f, "money": money,
                            "learned": slice_of(r, 0, m.k), "sealed": slice_of(r, m.k, len(r.equity)), "goal": {"learned": self.aim(r, m, False), "sealed": self.aim(r, m, True), "luck": chance},
@@ -411,7 +413,8 @@ class Search:
                 self.show("tribunal", (i + done / 100) / len(alive), **{"in": len(alive)})
                 if live:
                     self.tell(round(85 + 14 * (i + done / 100) / len(alive)), live={"tribunal": {"id": s["id"], "name": s["name"], **live}} if "trials" in live else None)
-            s["tribunal"] = tribunal.judge(s["spec"], s["found"].market.whole, self.costs, s["money"], 1 - SHARE, True, self.attempts, seed=self.seed, sealed={"judged": judged}, tell=tell)
+            m = s["found"].market
+            s["tribunal"] = tribunal.judge(s["spec"], m.whole, self.costs[m.name], s["money"], 1 - SHARE, True, self.attempts, seed=self.seed, sealed={"judged": judged}, tell=tell)
             v = s["tribunal"]["verdict"]
             s["status"] = "solid" if v["id"] == "good" else "unproven" if v["id"] == "doubt" else "rejected"
             if s["status"] != "solid":
@@ -433,7 +436,7 @@ class Search:
         b, luck = self.best, self.luck()
         deflated = None
         if b:
-            x = bar_returns(run(b.spec, b.market.past, self.costs, self.money).equity)
+            x = bar_returns(run(b.spec, b.market.past, self.costs[b.market.name], self.money).equity)
             deflated = deflated_sharpe(x, np.array([-1.0, 1.0]) / np.sqrt(2 * len(x)), self.attempts)
         top = max(self.sharpes) if self.sharpes else None
         over, loses = overfitting(self.blocks), after(self.blocks)
@@ -473,7 +476,8 @@ class Search:
         return {**out, "funnel": self.funnel}
 
 
-def search(goal: str, markets: dict[str, pd.DataFrame], account: str | None = None, minutes: float = 2, loss: float = 0.01, costs: Costs = Costs(), money: Account = Account(), seed: int = 0,
+def search(goal: str, markets: dict[str, pd.DataFrame], account: str | None = None, minutes: float = 2, loss: float = 0.01, costs: Costs | dict[str, Costs] = Costs(),
+           money: Account = Account(), seed: int = 0,
            most: int = MOST_TRIES, finalists: int = 3, usable: Callable[[dict], bool] = lambda s: True, remember: bool = True, tell: Callable = lambda *a, **k: None) -> dict:
     """`loss`: largest share of the capital one trade may lose at its stop. `most`: attempts of the first sorting. Same seed and same count of attempts, same answer."""
     if not 0 < loss <= 0.1:

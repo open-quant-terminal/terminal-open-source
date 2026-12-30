@@ -2,7 +2,6 @@
 from __future__ import annotations
 
 from collections.abc import Callable
-from dataclasses import replace
 
 import numpy as np
 import pandas as pd
@@ -193,13 +192,13 @@ def _brief(r: Result) -> dict:
 
 
 def cost_stress(spec: dict, cache: Cache, costs: Costs, account: Account) -> dict:
-    """Same signals, dearer execution. Rows: spread and slippage. Columns: commission."""
+    """Same signals, dearer execution. Rows: spread and slippage. Columns: commission and nights."""
     s = signals(spec, cache)
     def go(a: float, b: float) -> Result:
-        return backtest(cache.df, *s, replace(costs, spread_bps=costs.spread_bps * a, slippage_bps=costs.slippage_bps * a, commission_bps=costs.commission_bps * b), account)
+        return backtest(cache.df, *s, costs.times(a, b), account)
     grid = [[go(a, b).metrics["total_return"] for b in TIMES] for a in TIMES]
     limit = None
-    if grid[0][0] > 0 and costs.fill() + costs.commission_bps > 0:
+    if grid[0][0] > 0 and not costs.free():
         lo, hi = 0.0, 1.0
         while hi < 64 and go(hi, hi).metrics["net_profit"] > 0:
             lo, hi = hi, hi * 2
@@ -208,7 +207,7 @@ def cost_stress(spec: dict, cache: Cache, costs: Costs, account: Account) -> dic
                 mid = (lo + hi) / 2
                 lo, hi = (mid, hi) if go(mid, mid).metrics["net_profit"] > 0 else (lo, mid)
             limit = lo
-    return {"times": list(TIMES), "grid": grid, "break_even": limit, "double": grid[TIMES.index(2.0)][TIMES.index(2.0)], "free": costs.fill() + costs.commission_bps == 0}
+    return {"times": list(TIMES), "grid": grid, "break_even": limit, "double": grid[TIMES.index(2.0)][TIMES.index(2.0)], "free": costs.free()}
 
 
 def sensitivity(spec: dict, cache: Cache, costs: Costs, account: Account, tick: Tick = lambda n: None) -> dict:
