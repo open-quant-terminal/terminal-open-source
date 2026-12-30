@@ -1,0 +1,41 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "terminal-open-source"
+version = "0.1.0"
+description = "Local quantitative research terminal: data, charts, backtests, optimisation, paper trading"
+readme = "README.md"
+requires-python = ">=3.11"
+license = "MIT"
+dependencies = ["numpy", "pandas>=2.2", "numba", "scipy", "scikit-learn", "optuna>=4", "cmaes", "TA-Lib>=0.6.5", "fastapi", "uvicorn",
+  "httpx", "python-multipart", "pyarrow", "yfinance", "ccxt", "mcp", "websockets>=13"]
+
+[project.optional-dependencies]
+dev = ["pytest", "ruff"]
+desktop = ["pywebview"]
+rithmic = ["async-rithmic>=2"]
+ib = ["ib_async>=2"]
+claude = ["anthropic>=1"]
+
+[project.scripts]
+openterminal = "openterminal.api:main"
+openterminal-mcp = "openterminal.mcp_server:main"
+
+[tool.setuptools]
+packages = ["openterminal", "openterminal.packs", "openterminal.routes", "openterminal.exporters"]
+
+[tool.setuptools.package-data]
+openterminal = ["static/**/*", "metatrader/*"]
+
+[tool.ruff]
+line-length = 200
+[tool.ruff.lint]
+select = ["E", "F", "I", "B", "UP"]
+ignore = ["B008", "E741"]
+[tool.ruff.lint.per-file-ignores]
+"openterminal/sheets.py" = ["E501"]  # one line per indicator
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

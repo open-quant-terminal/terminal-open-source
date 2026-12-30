@@ -1,0 +1,59 @@
+# A tag v1.2.3 builds the files, installs them on the three systems as a user would, then leaves a draft release to publish by hand.
+name: release
+on:
+  push:
+    tags: ["v*"]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 22 }
+      - run: npm ci && npm run build
+        working-directory: ui
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install uv
+      - run: python scripts/leak_guard.py --all
+      - run: python scripts/release.py --repo "$GITHUB_REPOSITORY" --version "$GITHUB_REF_NAME"
+      - uses: actions/upload-artifact@v4
+        with: { name: release, path: dist/release }
+  install:
+    needs: build
+    strategy:
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    env:
+      OPENTERMINAL_NO_START: "1"
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: release }
+      - if: runner.os != 'Windows'
+        run: OPENTERMINAL_DESKTOP="$RUNNER_TEMP" OPENTERMINAL_FILES="file://$PWD/release" sh release/install.sh
+      - if: runner.os == 'Windows'
+        shell: powershell
+        run: |
+          $env:OPENTERMINAL_FILES = "file://$PWD\release"
+          Get-Content release\install.ps1 -Raw | Invoke-Expression
+      - name: The installed terminal answers
+        shell: bash
+        run: |
+          cd ~/TerminalOpenSource
+          if [ "$RUNNER_OS" = Windows ]; then py="versions/$(cat current.txt)/Scripts/python.exe"; else py="versions/$(cat current.txt)/bin/python"; fi
+          "$py" -m openterminal --no-browser --no-download & 
+          for i in $(seq 60); do curl -fs http://127.0.0.1:8765/api/status && exit 0; sleep 1; done; exit 1
+  draft:
+    needs: install
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: release }
+      - run: gh release create "$GITHUB_REF_NAME" release/* --draft --generate-notes --title "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY"
+        env:
+          GH_TOKEN: ${{ github.token }}

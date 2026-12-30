@@ -1,0 +1,53 @@
+import { useState } from 'react'
+import { place } from './clock'
+import { num, pct } from './api'
+import type { Ctx } from './App'
+import { looked } from './Backtest'
+import { Range } from './Rows'
+import { ink } from './design'
+import { Empty, Group, Place, Strip, Tabs, Tile, tone, useAsk } from './Kit'
+import { lang, tr } from './lang'
+import { Bars, Heat, Plot, grid, path } from './Plots'
+
+type Cell = { key: number; n: number; mean: number; median: number; hit: number; low: number; high: number; excess: number; side: number; net: number; p: number | null; p_all: number | null; n_past: number; n_unseen: number; unseen_net: number | null; unseen_mean: number | null; stable?: boolean; verdict: 'rest' | 'few' | 'luck' | 'unstable' | 'costs' | 'past' | 'kept' }
+type Year = { day: number[]; years: number[]; count: number; mean: number[]; low: number[] | null; high: number[] | null; now: { year: number; line: number[] } | null; enough: boolean; up: number }
+type Study = { revealed?: boolean; start: string; end: string; cut: string; days: number; cells: number; expected_by_luck: number; looks_good_alone: number; level: number; cost: number; tables: Record<string, { label: string; mean: number; n: number; cells: Cell[] }>; kept: { table: string; key: number; side: number }[]; years: Year | null }
+
+const DAYS = ['lun.', 'mar.', 'mer.', 'jeu.', 'ven.', 'sam.', 'dim.'], SAY = lang === 'fr' ? 'fr-FR' : 'en-GB', month = (m: number) => new Date(Date.UTC(2024, m - 1, 5)).toLocaleDateString(SAY, { month: 'short', timeZone: 'UTC' })
+const SESSION = ['Asie', 'Londres', 'New York', 'Soir'], VERDICT: Record<Cell['verdict'], [string, string, string]> = {
+  rest: ['Point de comparaison', '', 'Tous les jours qui ne sont pas dans la case étudiée.'], few: ['Trop peu de cas', '', 'Pas assez de jours pour en dire quelque chose.'], luck: ['Hasard possible', '', "Avec autant de cases regardées, le hasard donne facilement un écart pareil."], unstable: ['Pas stable', 'warn', "L'écart change de sens d'une partie de l'histoire à l'autre."],
+  costs: ['Mangé par les frais', 'warn', "L'écart est réel mais plus petit que les frais d'un aller-retour."], past: ['Tient sur le passé', '', "Résiste au hasard et aux frais. Reste à le vérifier sur la période jamais vue."], kept: ['Résiste', 'up', "Résiste au hasard, aux frais, et se retrouve sur la période jamais vue."] }
+const label = (t: string, k: number) => t === 'hour' ? `${k} h` : t === 'weekday' ? tr(DAYS[k]) : t === 'month' ? month(k) : t === 'session' ? tr(SESSION[k]) : t === 'turn' ? tr(k ? 'Passage de mois' : 'Autres jours') : t === 'holiday' ? tr(k ? 'Veille de férié' : 'Autres jours') : t === 'matrix' ? `${tr(DAYS[Math.floor(k / 24)])} ${k % 24} h` : String(k)
+const ORDER = ['hour', 'weekday', 'session', 'month', 'day', 'trading_day', 'turn', 'holiday']
+
+export function Season(c: Ctx) {
+  const [clock, setClock] = useState(place), [tab, setTab] = useState('weekday'), unseen = Math.max(.1, c.unseen || .3), [openFor, setOpenFor] = useState(''), reveal = openFor === c.dataset + unseen
+  const { r, bad, busy } = useAsk<Study>('/seasonality', c.dataset ? { dataset: c.dataset, clock, money: { ...c.money, currency: undefined }, unseen, reveal } : null, c.dataset)
+  const shut = r?.revealed === false, list = ORDER.filter(k => r?.tables[k]), on = r?.tables[tab] ? tab : list[0], t = r?.tables[on], m = r?.tables.matrix, small = (v: number) => pct(v, Math.abs(v) < .0095 ? 3 : 2), ends = t?.cells.flatMap(x => [x.low, x.high]) ?? [], span = [Math.min(0, ...ends), Math.max(0, ...ends)]
+  return <div className="sx-inst rows">{busy && <i className="sx-busy" />}<div className="sx-ribbon"><Group name="Marché"><div className="lab">Marché<Place s={{ dataset: c.dataset, datasets: c.datasets, setDataset: c.openDataset }} /></div><label>Heure de<select value={clock} onChange={e => setClock(e.target.value)}><option value="Paris">Paris</option><option value="New York">New York</option><option value="UTC">UTC</option></select></label></Group><p className="note grow">Cherche si une heure, un jour ou un mois revient assez souvent pour ne pas être un hasard. Aucune habitude ne garantit la suite.</p></div>
+    {!r ? <Empty>{bad || (c.dataset ? 'Calcul…' : 'Choisis un marché.')}</Empty> : <div className="sx-page p-season">
+      <Strip list={[['Cases regardées', num(r.cells, 0)], ['Bonnes prises seules', num(r.looks_good_alone, 0)], ['Attendues par hasard', num(r.expected_by_luck, 0)], [shut ? 'Tiennent sur le passé' : 'Résistent à tout', String(r.kept.length), r.kept.length ? 1 : null], ['Frais aller-retour', pct(r.cost, 2)], ['Jours étudiés', num(r.days, 0)], ['Jamais vu depuis', r.cut.slice(0, 10)]]} />
+      <Tile name="Résultat moyen" area="ba" note={t && `${tr('moyenne générale')} ${small(t.mean)}`}><Tabs list={list.map(k => [k, r.tables[k].label] as const)} on={on} set={setTab} />{t && <div className="fill"><Bars label="Résultat moyen" v={t.cells.map(x => x.mean)} names={t.cells.map(x => label(on, x.key))} say={small} /></div>}</Tile>
+      <Tile name={tr(EACH[on] ?? 'Case par case')} area="ta" note={t && <>{shut && <button className="link" title={tr('Ouvre la période jamais vue. À faire une seule fois, quand la stratégie est définitive.')} onClick={() => { setOpenFor(c.dataset + unseen); looked({ dataset: c.dataset, unseen }) }}>Ouvrir la période jamais vue</button>}<span>{`${t.cells.filter(x => x.verdict === 'kept' || x.verdict === 'past').length} / ${t.cells.length} ${tr('retenus')}`}</span></>}>{t && <><div className="wide-table"><table className="season-table"><thead><tr><th /><th>Cas</th><th>En hausse</th><th>Moyenne</th><th>Fourchette à 95%</th>{TESTS.map(([k, why]) => <th key={k} title={tr(why)}>{k}</th>)}<th>Conclusion</th></tr></thead>
+        <tbody>{t.cells.map(x => { const [w, , why] = VERDICT[x.verdict], rest = x.verdict === 'rest', few = x.verdict === 'few' || rest, luck = x.p_all != null && x.p_all <= r.level, marks: [boolean | null, string][] = [[few ? null : luck, x.p_all == null ? '' : `${tr('Chance que ce soit un hasard')} ${pct(x.p_all, x.p_all < .1 ? 1 : 0)}`], [few ? null : x.net > 0, `${tr('Après frais')} ${small(x.net)}`], [few ? null : x.stable ?? null, ''], [rest || x.unseen_net == null ? null : x.unseen_net > 0, x.unseen_net == null ? '' : `${tr('Après frais')} ${small(x.unseen_net)}`]], name = label(on, x.key)
+          return <tr key={x.key} className={x.verdict === 'kept' || x.verdict === 'past' ? 'on' : few ? 'faint' : ''}><td>{name[0].toUpperCase() + name.slice(1)}</td><td>{num(x.n, 0)}</td><td>{pct(x.hit, 0)}</td><td className={tone(x.mean)}><b>{small(x.mean)}</b></td><td><Range low={x.low} high={x.high} at={x.mean} lo={span[0]} hi={span[1]} /><small>{`${small(x.low)} ${tr('à')} ${small(x.high)}`}</small></td>{marks.map(([ok, v], i) => <td key={i} className={ok ? 'ok' : 'no'} title={v || undefined}>{shut && i === 3 && !rest ? 'fermé' : ok == null ? '–' : ok ? 'oui' : 'non'}</td>)}<td title={tr(why)}>{w}</td></tr> })}</tbody></table></div>
+        {t.cells.length < 5 && <dl className="tests-key">{TESTS.map(([k, why]) => <div key={k}><dt>{k}</dt><dd>{why}</dd></div>)}</dl>}</>}</Tile>
+      <Tile name="Heure et jour" area="ma" cls="tall-rows" note={m ? 'résultat moyen, en centièmes de %' : undefined}>{m ? <Heat rows={DAYS.map(d => tr(d)).filter((_, i) => m.cells.some(x => Math.floor(x.key / 24) === i))} cols={Array.from({ length: 24 }, (_, i) => String(i))} say={v => num(v * 1e4, 0)} v={DAYS.map((_, i) => i).filter(i => m.cells.some(x => Math.floor(x.key / 24) === i)).map(i => Array.from({ length: 24 }, (_, h) => m.cells.find(x => x.key === i * 24 + h)?.mean ?? null))} on={(i, j) => r.kept.some(k => k.table === 'matrix' && k.key === [...new Set(m.cells.map(x => Math.floor(x.key / 24)))][i] * 24 + j)} /> : <Empty>Il faut des bougies de 4 heures ou moins.</Empty>}</Tile>
+      <Tile name="Une année moyenne" area="ye" note={r.years ? `${r.years.count} ${tr(r.years.count > 1 ? 'années entières' : 'année entière')}${r.years.enough ? '' : ', ' + tr('trop peu pour conclure')}` : undefined}>{r.years ? <div className="fill"><Yearly y={r.years} /></div> : <Empty>Il faut au moins une année entière.</Empty>}</Tile>
+    </div>}</div>
+}
+
+/** What a habit has to pass, in the order of the columns. */
+const TESTS: [string, string][] = [['Hors hasard', "Chance qu'un écart pareil vienne du hasard, vu le nombre de cases. Il faut moins de 5%."], ['Paie les frais', 'Résultat moyen sur le passé, dans le sens choisi, frais déduits'], ['Stable', 'Même sens dans les deux moitiés du passé'], ['Tient ensuite', 'Le même pari, frais déduits, sur la période gardée de côté']]
+const EACH: Record<string, string> = { weekday: 'Jour par jour', hour: 'Heure par heure', month: 'Mois par mois', session: 'Séance par séance' }
+/** Average year, the range between years, and the current one. */
+function Yearly({ y }: { y: Year }) {
+  const n = y.day.length, all = [...y.mean, ...(y.low ?? []), ...(y.high ?? []), ...(y.now?.line ?? []), 0], a = Math.min(...all), b = Math.max(...all), pad = (b - a) * .06 || .01, lo = a - pad, hi = b + pad, W = (w: number) => w - 58, when = (i: number) => month(Math.min(12, Math.floor(y.day[i] / 30.44) + 1))
+  return <><span className="legend-row pad"><span><i style={{ background: 'var(--series)' }} />Moyenne</span>{y.low && <span><i style={{ background: 'color-mix(in srgb, var(--series) 25%, var(--panel))' }} />8 années sur 10</span>}{y.now && <span><i style={{ background: 'var(--lineA)' }} />{y.now.year}</span>}</span>
+    <Plot label="Une année moyenne" deps={[y]} read={(w, _, p) => { if (p.x > W(w)) return null; const i = Math.round(p.x / W(w) * (n - 1)); return [when(i), `${tr('Moyenne')}  ${pct(y.mean[i])}`, ...(y.low ? [`${pct(y.low[i])} ${tr('à')} ${pct(y.high![i])}`] : []), ...(y.now?.line[i] != null ? [`${y.now.year}  ${pct(y.now.line[i])}`] : [])] }}
+      draw={(g, w, h) => { const H = h - 20, X = (i: number) => i / (n - 1) * W(w), Y = (v: number) => (hi - v) / (hi - lo) * H; grid(g, w, H, lo, hi, Y, v => pct(v, 0))
+        if (y.low) { path(g, y.low, X, Y); for (let i = n - 1; i >= 0; i--) g.lineTo(X(i), Y(y.high![i])); g.fillStyle = ink('--series') + '26'; g.fill() }
+        g.strokeStyle = ink('--bench'); g.setLineDash([4, 3]); g.beginPath(); g.moveTo(0, Y(0)); g.lineTo(W(w), Y(0)); g.stroke(); g.setLineDash([])
+        path(g, y.mean, X, Y); g.strokeStyle = ink('--series'); g.lineWidth = 2; g.stroke(); if (y.now) { path(g, y.now.line, X, Y); g.strokeStyle = ink('--lineA'); g.stroke() }
+        g.fillStyle = ink('--soft'); g.textAlign = 'left'; for (let k = 0; k < 12; k += w < 420 ? 2 : 1) g.fillText(month(k + 1), k / 12 * W(w), h - 8) }} /></>
+}

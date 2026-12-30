@@ -1,0 +1,8 @@
+name: Une idée / An idea
+description: Une fonction, un indicateur, une source de données
+labels: [enhancement]
+body:
+  - type: textarea
+    id: idea
+    attributes: { label: Ton idée, description: "À quoi elle te servirait." }
+    validations: { required: true }

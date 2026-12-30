@@ -1,0 +1,23 @@
+[package]
+name = "openterminal_native"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.89"
+license = "MIT"
+description = "Optional fast core of Terminal Open Source: archives, CSV and bars"
+publish = false
+
+[lib]
+name = "openterminal_native"
+crate-type = ["cdylib"]
+
+[dependencies]
+pyo3 = { version = "0.30", features = ["abi3-py311"] }
+rayon = "1.12"
+lzma-rust2 = { version = "0.27", default-features = false, features = ["std"] }
+zip = { version = "9", default-features = false, features = ["deflate"] }
+
+[profile.release]
+lto = "fat"
+codegen-units = 1
+strip = true

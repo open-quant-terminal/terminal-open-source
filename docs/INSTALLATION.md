@@ -1,0 +1,59 @@
+# Installer, mettre à jour, modifier
+
+[← Retour à l'accueil du projet](../README.md)
+
+## Installer
+
+Il ne faut rien avoir avant : ni Python, ni git, ni intelligence artificielle, ni mot de passe administrateur. Compte environ 700 Mo.
+
+**Windows** : ouvre le menu Démarrer, tape `PowerShell`, ouvre-le, colle cette ligne et valide.
+
+```powershell
+irm https://github.com/open-quant-terminal/terminal-open-source/releases/latest/download/install.ps1 | iex
+```
+
+**Mac et Linux** : ouvre l'application Terminal, colle cette ligne et valide.
+
+```bash
+curl -fsSL https://github.com/open-quant-terminal/terminal-open-source/releases/latest/download/install.sh | sh
+```
+
+Le terminal s'ouvre tout seul dans ton navigateur. Les fois suivantes, double-clique sur « Terminal Open Source » sur ton bureau (dans le menu des applications sous Linux). Pour l'arrêter, ferme sa fenêtre noire.
+
+## Mettre à jour
+
+Quand une nouvelle version sort, le terminal te le dit et propose un bouton. Tu ne retélécharges rien toi-même et tu ne perds rien :
+
+- ton travail (stratégies, journal, réglages, données, clés) est dans le dossier `.terminal-open-source` de ta session, le programme dans `TerminalOpenSource`. Une mise à jour ne touche que le second ;
+- une copie de ton travail est faite avant, dans `.terminal-open-source/backups`, sans les clés ni les prix ;
+- la nouvelle version est essayée avant de remplacer l'ancienne. Si elle ne démarre pas, l'ancienne revient toute seule.
+
+Le terminal regarde une fois par jour sur GitHub s'il existe une nouvelle version. Il n'envoie rien. `OPENTERMINAL_NO_UPDATE=1` coupe cette vérification.
+
+Pour désinstaller, supprime le dossier `TerminalOpenSource` et le raccourci. Supprime aussi `.terminal-open-source` si tu veux effacer ton travail.
+
+## Modifier le code
+
+Il faut Python 3.11 ou plus, et git.
+
+```bash
+git clone https://github.com/open-quant-terminal/terminal-open-source.git terminal-open-source
+cd terminal-open-source
+python3 -m venv .venv
+.venv/bin/pip install -e ".[dev]"
+.venv/bin/openterminal
+```
+
+Une version prise ainsi se met à jour avec `git pull`, qui garde tes modifications. [CONTRIBUTING.md](../CONTRIBUTING.md) explique comment proposer une amélioration à tout le monde.
+
+En option, un cœur en Rust accélère l'ouverture des séries et la lecture des fichiers. Sans lui, tout marche avec les mêmes résultats. Il faut [Rust](https://rustup.rs) 1.89 ou plus, puis une commande :
+
+```bash
+.venv/bin/pip install ./native
+```
+
+`scripts/bench_loading.py` mesure la différence sur ton ordinateur.
+
+Au premier lancement, le terminal télécharge tout seul les marchés gratuits de sa bibliothèque : Binance, Coinbase, Hyperliquid, Yahoo Finance et Dukascopy, sans compte ni clé. Les premiers arrivent en quelques secondes, tu peux lancer un backtest tout de suite. Dukascopy est le plus lent. Un terminal fermé en route reprend au lancement suivant. Les prix vont de chaque source à ton ordinateur, aucun n'est dans ce dépôt, et les conditions de chaque source s'appliquent. Pour ne rien télécharger : `openterminal --no-download`.
+
+Le terminal s'ouvre sur http://127.0.0.1:8765. Il n'est accessible que depuis ton ordinateur.

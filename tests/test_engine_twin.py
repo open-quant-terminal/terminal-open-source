@@ -1,0 +1,164 @@
+"""The engine against a second one, written from the documented rules with another structure, on many random strategies.
+
+The twin keeps an order book and a journal of cash movements. It shares no code with openterminal/engine.py.
+"""
+import numpy as np
+import pandas as pd
+import pytest
+
+from openterminal.connectors import demo
+from openterminal.engine import Account, Costs, backtest
+from openterminal.indicators import Cache
+from openterminal.strategy import generate, library, run, signals
+from tests.conftest import make_bars
+
+EXACT = Costs(0, 0, 0)
+
+
+class Twin:
+    def __init__(self, bars, target, sl, tp, costs, account):
+        self.rows = list(bars[["open", "high", "low", "close"]].itertuples(index=False, name=None))
+        self.target, self.sl, self.tp, self.costs, self.account = target, sl, tp, costs, account
+        self.cash, self.held, self.log, self.equity, self.worst, self.muted = account.cash, None, [], [], [], None
+
+    def price(self, raw, way):
+        """What is really paid: half the spread and the slippage always go against us."""
+        c = self.costs
+        return raw + way * raw * (c.spread_bps * 0.5 + c.slippage_bps) * 0.0001
+
+    def fee(self, px, size):
+        return px * size * self.costs.commission_bps * 0.0001
+
+    def leave(self, i, raw, why):
+        h, self.held = self.held, None
+        px = self.price(raw, -h["way"])
+        out = self.fee(px, h["size"])
+        gain = h["way"] * h["size"] * (px - h["px"])
+        self.cash += gain - out
+        self.log.append((h["i"], i, h["way"], h["px"], px, h["size"], gain - out - h["fee"], why))
+
+    def value(self, raw):
+        return self.cash + (self.held["way"] * self.held["size"] * (raw - self.held["px"]) if self.held else 0)
+
+    def play(self):
+        self.equity.append(self.cash)
+        self.worst.append(self.cash)
+        for i in range(1, len(self.rows)):
+            opening, high, low, close = self.rows[i]
+            wish, new = int(self.target[i - 1]), False
+            if wish in (2, -2):
+                wish, new = wish // 2, True
+            if wish == -1 and not self.account.allow_short:
+                wish = 0
+            if self.muted is not None and (new or wish != self.muted):
+                self.muted = None
+            if self.held and self.held["way"] != wish:
+                self.leave(i, opening, "signal")
+            if not self.held and wish and self.muted is None and self.cash > 0:
+                self.enter(i, opening, wish)
+            dip = np.inf
+            if self.held:
+                dip = self.inside(i, opening, high, low, close)
+            self.equity.append(self.value(close))
+            self.worst.append(min(dip, self.equity[-1]))
+            if self.equity[-1] <= 0:
+                rest = len(self.rows) - i - 1
+                self.equity[-1] = self.worst[-1] = min(self.equity[-1], 0)
+                self.equity += [self.equity[-1]] * rest
+                self.worst += [self.worst[-1]] * rest
+                break
+        return self
+
+    def enter(self, i, opening, way):
+        room = self.sl[i - 1]
+        if np.isnan(room):
+            return
+        px = self.price(opening, way)
+        size = self.cash * self.account.risk / room if room > 0 else self.cash * self.account.allocation / px
+        size = min(size, self.cash * self.account.max_leverage / px)
+        gain = self.tp[i - 1]
+        self.held = {"i": i, "way": way, "px": px, "size": size, "fee": self.fee(px, size),
+                     "stop": px - way * room if room > 0 else None, "goal": px + way * gain if gain > 0 else None}
+        self.cash -= self.held["fee"]
+
+    def inside(self, i, opening, high, low, close):
+        h = self.held
+        bad, good = (low, high) if h["way"] == 1 else (high, low)
+        stopped = h["stop"] is not None and h["stop"] > 0 and (bad - h["stop"]) * h["way"] <= 0
+        if stopped:
+            gapped = (opening - h["stop"]) * h["way"] < 0
+            level = opening if gapped else h["stop"]
+            dip = self.value(level)
+            self.leave(i, level, "stop")
+        else:
+            dip = self.value(bad)
+            if dip <= 0:
+                self.leave(i, bad, "stop")
+            elif h["goal"] is not None and (good - h["goal"]) * h["way"] >= 0 and h["goal"] > 0:
+                self.leave(i, h["goal"], "target")
+            elif i == len(self.rows) - 1:
+                self.leave(i, close, "end")
+        if not self.held:
+            self.muted = h["way"]
+        return dip
+
+
+def same(bars, target, sl, tp, costs, account):
+    a, b = backtest(bars, target, sl, tp, costs, account), Twin(bars, target, sl, tp, costs, account).play()
+    np.testing.assert_allclose(a.equity, b.equity, rtol=1e-9, atol=1e-6)
+    np.testing.assert_allclose(a.worst, b.worst, rtol=1e-9, atol=1e-6)
+    assert len(a.trades) == len(b.log)
+    for x, y in zip(a.trades_table(), b.log, strict=True):
+        assert (x["side"], x["reason"]) == (y[2], y[7])
+        np.testing.assert_allclose([x["entry"], x["exit"], x["size"], x["pnl"]], y[3:7], rtol=1e-8, atol=1e-6)
+    return len(a.trades)
+
+
+@pytest.mark.parametrize("part", range(4))
+def test_two_engines_agree(part):
+    bars = demo(f"TWIN{part}", "1h", 1500)
+    # opening gaps, so that stops are jumped over
+    rng = np.random.default_rng(part)
+    shift = np.exp(np.cumsum(np.where(rng.random(len(bars)) < 0.05, rng.normal(0, 0.02, len(bars)), 0)))
+    bars[["open", "high", "low", "close"]] = bars[["open", "high", "low", "close"]].mul(shift, axis=0)
+    cache, total = Cache(bars), 0
+    accounts = [Account(), Account(risk=0.05, max_leverage=20), Account(allow_short=False), Account(allocation=8, max_leverage=30)]
+    for k, spec in enumerate([*generate(60, part), *library()[part::40]]):
+        total += same(bars, *signals(spec, cache), Costs(k % 5, k % 3, k % 4), accounts[k % 4])
+    assert total > 1500
+
+
+def test_ruin_inside_a_bar():
+    bars = make_bars([[100, 101, 99, 100], [100, 101, 99, 100], [100, 105, 60, 104], [104, 110, 100, 108], [108, 109, 100, 101]])
+    r = backtest(bars, np.ones(5, int), costs=EXACT, account=Account(allocation=4, max_leverage=5))
+    assert r.trades_table()[0]["reason"] == "stop" and r.trades[0][4] == 60
+    assert r.equity[2] <= 0 and (r.equity[2:] == r.equity[2]).all()
+    same(bars, np.ones(5, int), np.zeros(5), np.zeros(5), EXACT, Account(allocation=4, max_leverage=5))
+
+
+def test_worst_point_counts_the_wick():
+    bars = make_bars([[100, 100, 100, 100], [100, 101, 90, 100], [100, 101, 99, 100], [100, 100, 100, 100]])
+    r = backtest(bars, np.ones(4, int), costs=EXACT)
+    assert r.equity[1] == 10_000 and r.worst[1] == pytest.approx(9_000)
+
+
+def test_by_hand():
+    """Bought at the open after the signal, 1% risked, stop 2 away, target 4 away, 10 bps of commission each way."""
+    bars = make_bars([[100, 101, 99, 100], [100, 102, 99, 101], [101, 105, 100, 104], [104, 104, 104, 104]])
+    r = backtest(bars, np.array([1, 1, 1, 1]), np.full(4, 2.0), np.full(4, 4.0), Costs(0, 0, 10), Account())
+    size = 10_000 * 0.01 / 2
+    assert r.trades_table()[0]["exit"] == 104 and r.trades[0][5] == size
+    assert r.trades[0][6] == pytest.approx(size * 4 - size * 100 * 0.001 - size * 104 * 0.001)
+    assert r.equity[-1] == pytest.approx(10_000 + r.trades[0][6])
+
+
+def test_figures_match_a_plain_recalculation(bars, cache):
+    for spec in library()[::120]:
+        r = run(spec, cache)
+        eq, m = pd.Series(r.equity, index=r.timestamps), r.metrics
+        assert m["total_return"] == pytest.approx(eq.iloc[-1] / eq.iloc[0] - 1)
+        assert abs(m["max_drawdown"]) == pytest.approx(-(eq / eq.cummax() - 1).min())
+        pnl = r.trades[:, 6]
+        assert m["trades"] == len(pnl) and m["win_rate"] == pytest.approx((pnl > 0).mean())
+        assert m["profit_factor"] == pytest.approx(pnl[pnl > 0].sum() / -pnl[pnl < 0].sum())
+        assert pnl.sum() == pytest.approx(eq.iloc[-1] - eq.iloc[0], rel=1e-6)

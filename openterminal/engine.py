@@ -1,0 +1,171 @@
+"""Backtest engine.
+
+Conventions, all on the pessimistic side:
+- a decision taken at the close of bar i is executed at the open of bar i+1 (the engine does the shift,
+  so a strategy cannot forget it);
+- when stop and target are both inside one bar, the stop is assumed to be hit first;
+- a gap through the stop fills at the open, not at the stop; a gap through the target fills at the target;
+- spread, slippage and commission are paid on every fill, including the last one;
+- after a stop or a target, the same side is traded again only on a new signal (target 2 or -2), never because the old one still holds;
+- a position that empties the account inside a bar is closed there.
+"""
+from __future__ import annotations
+
+from dataclasses import asdict, dataclass
+
+import numpy as np
+import pandas as pd
+from numba import njit
+
+REASONS = ("signal", "stop", "target", "end")
+
+
+@dataclass(frozen=True)
+class Costs:
+    spread_bps: float = 2.0
+    slippage_bps: float = 1.0
+    commission_bps: float = 1.0
+
+    def fill(self) -> float:
+        return (self.spread_bps / 2 + self.slippage_bps) / 1e4
+
+
+@dataclass(frozen=True)
+class Account:
+    cash: float = 10_000.0
+    risk: float = 0.01        # share of equity lost if the stop is hit
+    allocation: float = 1.0   # share of equity invested when there is no stop
+    max_leverage: float = 5.0
+    allow_short: bool = True
+
+
+@njit(cache=True)
+def _record(trades, k, first, last, side, entry, leave, size, pnl, why):
+    t = trades[k]
+    t[0], t[1], t[2], t[3] = first, last, side, entry
+    t[4], t[5], t[6], t[7] = leave, size, pnl, why
+
+
+@njit(cache=True)
+def _run(o, h, low, c, target, sl, tp, cash, risk, alloc, max_lev, short_ok, fill, comm):
+    n = len(c)
+    equity = np.empty(n)
+    worst = np.empty(n)  # lowest point inside each bar, never above the close
+    best = np.empty(n)   # highest point inside each bar; the high of a bar that hit its stop is ignored, its order is unknown
+    position = np.zeros(n)
+    trades = np.empty((n + 1, 8))
+    k = 0
+    pos = 0
+    size = entry = stop = goal = fee_in = 0.0
+    entry_i = 0
+    blocked = 0
+    equity[0] = worst[0] = best[0] = cash
+    for i in range(1, n):
+        want = target[i - 1]
+        fresh = abs(want) == 2  # the entry signal has just appeared: it reopens the way in after a stop or a target
+        want = np.sign(want)
+        if want < 0 and not short_ok:
+            want = 0
+        if want != blocked or fresh:
+            blocked = 0
+        if pos != 0 and want != pos:
+            px = o[i] * (1 - pos * fill)
+            fee = px * size * comm
+            pnl = (px - entry) * pos * size - fee
+            cash += pnl
+            _record(trades, k, entry_i, i, pos, entry, px, size, pnl - fee_in, 0)
+            k += 1
+            pos = 0
+        if pos == 0 and want != 0 and blocked == 0 and cash > 0:
+            px = o[i] * (1 + want * fill)
+            d = sl[i - 1]
+            if np.isnan(d):
+                size = 0.0  # stop requested but not computable yet: no trade
+            elif d > 0:
+                size = cash * risk / d
+            else:
+                size = cash * alloc / px
+            size = min(size, cash * max_lev / px)
+            if size > 0:
+                pos, entry, entry_i = want, px, i
+                stop = px - pos * d if d > 0 else 0.0
+                g = tp[i - 1]
+                goal = px + pos * g if g > 0 else 0.0
+                fee_in = px * size * comm
+                cash -= fee_in
+        dip = np.inf
+        lift = -np.inf
+        if pos != 0:
+            why = -1
+            hard = low[i] if pos > 0 else h[i]
+            raw = 0.0
+            if stop > 0 and ((pos > 0 and low[i] <= stop) or (pos < 0 and h[i] >= stop)):
+                why = 1
+                raw = min(stop, o[i]) if pos > 0 else max(stop, o[i])
+            elif goal > 0 and ((pos > 0 and h[i] >= goal) or (pos < 0 and low[i] <= goal)):
+                why = 2
+                raw = goal
+            if why == 1:
+                hard = raw
+            dip = cash + (hard - entry) * pos * size
+            if dip <= 0 and why != 1:  # the account is empty before the close: closed there
+                why, raw = 1, hard
+            if why != 1:
+                lift = cash + ((raw if why == 2 else h[i] if pos > 0 else low[i]) - entry) * pos * size
+            if why < 0 and i == n - 1:
+                why = 3
+                raw = c[i]
+            if why >= 0:
+                px = raw * (1 - pos * fill)
+                fee = px * size * comm
+                pnl = (px - entry) * pos * size - fee
+                cash += pnl
+                _record(trades, k, entry_i, i, pos, entry, px, size, pnl - fee_in, why)
+                k += 1
+                blocked = pos  # wait for a new signal before entering the same way again
+                pos = 0
+        position[i] = pos * size if pos != 0 else 0.0
+        equity[i] = cash + (c[i] - entry) * pos * size if pos != 0 else cash
+        worst[i] = min(equity[i], dip)
+        best[i] = max(equity[i], lift)
+        if equity[i] <= 0:  # ruined: the position was closed above, nothing more can be traded
+            position[i] = 0.0
+            equity[i:] = worst[i:] = best[i:] = min(equity[i], 0.0)
+            break
+    return equity, worst, best, position, trades[:k]
+
+
+@dataclass
+class Result:
+    timestamps: pd.Series
+    equity: np.ndarray
+    worst: np.ndarray
+    position: np.ndarray
+    trades: np.ndarray
+    metrics: dict[str, float]
+    best: np.ndarray | None = None
+
+    def trades_table(self, last: int | None = None) -> list[dict]:
+        ts = self.timestamps
+        return [{"entry_time": ts.iloc[int(t[0])].isoformat(), "exit_time": ts.iloc[int(t[1])].isoformat(),
+                 "side": int(t[2]), "entry": t[3], "exit": t[4], "size": t[5], "pnl": t[6], "reason": REASONS[int(t[7])]}
+                for t in (self.trades[-last:] if last else self.trades)]
+
+
+def backtest(df: pd.DataFrame, target: np.ndarray, sl: np.ndarray | None = None, tp: np.ndarray | None = None,
+             costs: Costs = Costs(), account: Account = Account()) -> Result:
+    n = len(df)
+    if n < 3:
+        raise ValueError("at least 3 bars are needed")
+    if len(target) != n:
+        raise ValueError("signal and data have different lengths")
+    if min(asdict(costs).values()) < 0:
+        raise ValueError("costs cannot be negative")
+    zeros = np.zeros(n)
+    o, h, low, c = (df[k].to_numpy("float64") for k in ("open", "high", "low", "close"))
+    equity, worst, best, position, trades = _run(
+        o, h, low, c, np.asarray(target, "int64"), zeros if sl is None else np.asarray(sl, "float64"),
+        zeros if tp is None else np.asarray(tp, "float64"), float(account.cash), float(account.risk),
+        float(account.allocation), float(account.max_leverage), account.allow_short, costs.fill(), costs.commission_bps / 1e4)
+    from .metrics import compute
+    return Result(df["timestamp"], equity, worst, position, trades, compute(df["timestamp"], equity, position, trades), best)
