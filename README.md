@@ -6,7 +6,7 @@
   <img alt="Python 3.11 ou plus" src="https://img.shields.io/badge/python-3.11%2B-F4F0E4?style=flat-square">
   <img alt="Windows, Mac, Linux" src="https://img.shields.io/badge/Windows%20%7C%20Mac%20%7C%20Linux-F4F0E4?style=flat-square">
   <img alt="Français et anglais" src="https://img.shields.io/badge/fran%C3%A7ais%20%7C%20english-F4F0E4?style=flat-square">
-  <p><a href="#installer">Installer</a> &nbsp; <a href="docs/FONCTIONS.md">Fonctions</a> &nbsp; <a href="docs/METHODE.md">Méthode</a> &nbsp; <a href="docs/CONNEXIONS.md">Données</a> &nbsp; <a href="https://discord.gg/wunCbSAaU">Discord</a> &nbsp; <a href="README.en.md">English</a></p>
+  <p><a href="#installer">Installer</a> &nbsp; <a href="docs/FONCTIONS.md">Fonctions</a> &nbsp; <a href="docs/METHODE.md">Méthode</a> &nbsp; <a href="docs/CONNEXIONS.md">Données</a> &nbsp; <a href="https://discord.gg/BMWenR9JXW">Discord</a> &nbsp; <a href="README.en.md">English</a></p>
 </div>
 
 <img src="docs/images/backtest.jpg" alt="L'écran de backtest">
@@ -106,6 +106,6 @@ Tu as trouvé une faille ? Voici [comment la signaler](SECURITY.md).
 
 ## Participer
 
-Un bug, une idée, un indicateur qui manque, [ouvre un ticket](https://github.com/open-quant-terminal/terminal-open-source/issues) ou passe en parler sur [le Discord](https://discord.gg/wunCbSAaU). Si tu veux proposer du code, les étapes sont dans [le guide de contribution](CONTRIBUTING.md), et la suite prévue dans [la feuille de route](docs/ROADMAP.md).
+Un bug, une idée, un indicateur qui manque, [ouvre un ticket](https://github.com/open-quant-terminal/terminal-open-source/issues) ou passe en parler sur [le Discord](https://discord.gg/BMWenR9JXW). Si tu veux proposer du code, les étapes sont dans [le guide de contribution](CONTRIBUTING.md), et la suite prévue dans [la feuille de route](docs/ROADMAP.md).
 
 <sub>Outil éducatif, pas un conseil en investissement. Le trading comporte un risque de perte en capital, et les résultats passés ou simulés ne garantissent rien. Licence [MIT](LICENSE), projets utilisés et leurs licences dans [THIRD_PARTY.md](THIRD_PARTY.md).</sub>

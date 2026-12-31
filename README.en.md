@@ -6,7 +6,7 @@
   <img alt="Python 3.11 or later" src="https://img.shields.io/badge/python-3.11%2B-F4F0E4?style=flat-square">
   <img alt="Windows, Mac, Linux" src="https://img.shields.io/badge/Windows%20%7C%20Mac%20%7C%20Linux-F4F0E4?style=flat-square">
   <img alt="French and English" src="https://img.shields.io/badge/fran%C3%A7ais%20%7C%20english-F4F0E4?style=flat-square">
-  <p><a href="#install">Install</a> &nbsp; <a href="docs/FONCTIONS.md">Features (French)</a> &nbsp; <a href="https://discord.gg/wunCbSAaU">Discord</a> &nbsp; <a href="README.md">Français</a></p>
+  <p><a href="#install">Install</a> &nbsp; <a href="docs/FONCTIONS.md">Features (French)</a> &nbsp; <a href="https://discord.gg/BMWenR9JXW">Discord</a> &nbsp; <a href="README.md">Français</a></p>
 </div>
 
 <img src="docs/images/en/backtest.jpg" alt="The backtest screen">
@@ -106,6 +106,6 @@ Found a flaw? Here is [how to report it](SECURITY.md).
 
 ## Take part
 
-A bug, an idea, a missing indicator, [open an issue](https://github.com/open-quant-terminal/terminal-open-source/issues) or come and talk about it on [Discord](https://discord.gg/wunCbSAaU). To propose code, the steps are in [the contribution guide](CONTRIBUTING.md).
+A bug, an idea, a missing indicator, [open an issue](https://github.com/open-quant-terminal/terminal-open-source/issues) or come and talk about it on [Discord](https://discord.gg/BMWenR9JXW). To propose code, the steps are in [the contribution guide](CONTRIBUTING.md).
 
 <sub>Educational tool, not investment advice. Trading carries a risk of losing capital, and past or simulated results guarantee nothing. [MIT](LICENSE) license, projects used and their licenses in [THIRD_PARTY.md](THIRD_PARTY.md).</sub>
