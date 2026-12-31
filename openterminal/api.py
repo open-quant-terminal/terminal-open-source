@@ -4,7 +4,6 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import shutil
 import sys
 import threading
 import time
@@ -166,7 +165,7 @@ def status():
             "engines": {k: v[0] for k, v in ENGINES.items()}, "timeframes": list(data.TIMEFRAMES), "methods": portfolio.METHODS,
             "labels": {m.symbol: m.label for m in markets.MARKETS.values() if m.kind != "crypto"},
             "fred": connectors.has_key("FRED_API_KEY"),
-            "mcp": shutil.which("openterminal-mcp", path=str(Path(sys.executable).parent)) or "openterminal-mcp"}
+            "mcp": sys.executable}
 
 
 @app.get("/api/connectors")

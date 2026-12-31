@@ -11,6 +11,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+from datetime import UTC, datetime, timedelta
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -42,7 +43,12 @@ def main() -> None:
         init = copy / "openterminal/__init__.py"
         init.write_text(init.read_text(encoding="utf8").replace('REPO = ""', f'REPO = "{a.repo}"'), encoding="utf8")
         subprocess.run(["uv", "build", "--wheel", "--out-dir", str(a.out), str(copy)], check=True)
-        lock = ["--universal", "--python-version", "3.12", "--no-header", "--no-annotate", "-o", str(a.out / "requirements.lock")]
+        # Libraries at least 45 days old: Windows 11 refuses compiled files it has never seen.
+        old, now = (f"{datetime.now(UTC) - timedelta(days=n):%Y-%m-%dT00:00:00Z}" for n in (45, -1))
+        # Two follow the sites they read and stay fresh. TA-Lib: 0.8.4 brought indicators we need, and runs on a PC with that protection.
+        dates = {"yfinance": now, "ccxt": now, "ta-lib": max(old, "2026-12-06T00:00:00Z")}
+        fresh = [x for name, day in dates.items() for x in ("--exclude-newer-package", f"{name}={day}")]
+        lock = ["--exclude-newer", old, *fresh, "--universal", "--python-version", "3.12", "--no-header", "--no-annotate", "-o", str(a.out / "requirements.lock")]
         subprocess.run(["uv", "pip", "compile", "--quiet", *lock, str(copy / "pyproject.toml")], check=True)
     for f in (ROOT / "install").iterdir():
         body = f.read_bytes().replace(b"\r\n", b"\n").replace(b"@REPO@", a.repo.encode())

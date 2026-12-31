@@ -109,7 +109,7 @@ function Orders({ s, b, busy, act }: { s: State; b?: Broker; busy: boolean; act:
 }
 
 export function Assistant({ mcp, market, plan }: { mcp: string; market: string; plan: string }) {
-  const path = /\s/.test(mcp) ? `"${mcp}"` : mcp
+  const path = `${/\s/.test(mcp) ? `"${mcp}"` : mcp} -m openterminal.mcp_server`
   const cmds = [['Claude Code', `claude mcp add --scope user terminal-open-source -- ${path}`], ['Codex', `codex mcp add terminal-open-source -- ${path}`]]
   const tools: [string, string][] = [["L'écran ouvert", 'marché, indicateurs, stratégie'], ['Les marchés enregistrés', 'la liste et les bougies'], ['Tous les indicateurs', 'calculés sur ton marché'], ['Le backtest', 'avec tes frais'], ["L'optimiseur", 'recherche de réglages'], ['Les contrôles', 'hasard, frais, régimes, Monte-Carlo']], closed: [string, string][] = [['Tes clés', 'jamais transmises'], ['Les ordres', 'aucun passage possible'], ['Les sessions en direct', 'ni démarrage ni arrêt']]
   const design = useDesign(11), [ok, setOk] = useState('')

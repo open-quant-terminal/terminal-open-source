@@ -32,6 +32,26 @@ Le terminal regarde une fois par jour sur GitHub s'il existe une nouvelle versio
 
 Pour désinstaller, supprime le dossier `TerminalOpenSource` et le raccourci. Supprime aussi `.terminal-open-source` si tu veux effacer ton travail.
 
+## Windows bloque un fichier
+
+Windows 11 peut afficher « Une stratégie de contrôle d'application a bloqué ce fichier ». Sa protection refuse les fichiers trop récents pour être connus de Microsoft. Ne la désactive pas. Installe la dernière version du terminal, qui utilise des bibliothèques plus anciennes.
+
+Avec une copie prise par `git clone`, dans le dossier du terminal :
+
+```powershell
+git pull
+.venv\Scripts\python.exe -m pip install -e .
+.venv\Scripts\python.exe -m openterminal
+```
+
+Si Claude ou Codex était déjà branché, retire l'ancienne connexion, puis copie la nouvelle commande dans l'écran Assistant IA. Pour Claude Code :
+
+```powershell
+claude mcp remove terminal-open-source -s user
+```
+
+Si le blocage continue, envoie le message affiché sur le Discord.
+
 ## Modifier le code
 
 Il faut Python 3.11 ou plus, et git.
@@ -41,7 +61,17 @@ git clone https://github.com/open-quant-terminal/terminal-open-source.git termin
 cd terminal-open-source
 python3 -m venv .venv
 .venv/bin/pip install -e ".[dev]"
-.venv/bin/openterminal
+.venv/bin/python -m openterminal
+```
+
+Sous Windows, dans PowerShell :
+
+```powershell
+git clone https://github.com/open-quant-terminal/terminal-open-source.git terminal-open-source
+cd terminal-open-source
+py -m venv .venv
+.venv\Scripts\python.exe -m pip install -e ".[dev]"
+.venv\Scripts\python.exe -m openterminal
 ```
 
 Une version prise ainsi se met à jour avec `git pull`, qui garde tes modifications. [CONTRIBUTING.md](../CONTRIBUTING.md) explique comment proposer une amélioration à tout le monde.
