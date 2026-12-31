@@ -45,12 +45,16 @@ function Drawing({ d }: { d: Draw }) {
   return <Empty>Pas assez de données.</Empty>
 }
 
-/** Three counts decide the verdict. The rule is written under them, and the line that applies is lit. */
+/** The three verdicts side by side, each with what it asks for and where the strategy stands. The one that applies is lit. */
 function Sheet({ trials, by, got, caution, tries, opened }: { trials: Room['trials']; by: Map<string, Trial>; got?: Judged['verdict']['id']; caution: string; tries: number; opened?: boolean }) {
   const key = trials.filter(t => t.key), rest = trials.filter(t => !t.key), n = (l: typeof trials, s: State) => l.filter(t => by.get(t.id)?.state === s).length, done = got != null
-  const rows: [string, string, boolean, string, string][] = [['Épreuves clés réussies', `${n(key, 'pass')} / ${key.length}`, n(key, 'pass') === key.length, tr('toutes'), '–'], ['Épreuves clés ratées', `${n(key, 'fail')} / ${key.length}`, !n(key, 'fail'), tr('aucune'), tr('1 ou plus')], ['Autres épreuves ratées', `${n(rest, 'fail')} / ${rest.length}`, !n(rest, 'fail'), tr('aucune'), tr('3 ou plus')], ['Doutes', `${n(trials, 'doubt')} / ${trials.length}`, n(trials, 'doubt') < 3, tr('2 au plus'), '–'], ['Période jamais vue', tr(opened ? 'ouverte' : 'fermée'), !!opened, tr('ouverte'), '–']]
-  return <div className="decides"><dl>{rows.map(([k, v, ok, good, fail]) => <div key={k}><dt>{k}</dt><dd className={!done ? '' : ok ? 'up' : k === 'Période jamais vue' && v === 'fermée' ? '' : 'down'}>{done ? v : '–'}</dd><small>{`${tr('pour un Good')} ${good}`}</small><small>{fail === '–' ? '' : `${tr('Échec si')} ${fail}`}</small></div>)}</dl>
-    <p>{tries < 2 ? <><b>Une seule version testée ?</b> <span>Sinon, écris leur nombre dans « Essais faits » : plus tu essaies, plus un coup de chance est probable.</span></> : caution}</p></div>
+  const row = (name: string, value: string, met: boolean, bad = false) => <li key={name} className={!done ? '' : bad ? met ? 'down' : '' : met ? 'up' : 'down'}><i>{!done ? '–' : bad ? met ? '×' : '–' : met ? '✓' : '×'}</i><span>{name}</span><b>{done ? value : ''}</b></li>
+  const box = (id: Judged['verdict']['id'], name: string, how: string, body: React.ReactNode) => <section className={got === id ? 'lit' : ''} style={{ '--c': `var(--${SEAL[id]})` } as React.CSSProperties}><h3>{name}<small>{got === id ? 'ton résultat' : how}</small></h3>{body}</section>
+  return <><div className="cz-court">
+    {box('fail', 'Échec', 'un seul suffit', <ul>{row(tr('1 épreuve clé ratée'), String(n(key, 'fail')), n(key, 'fail') > 0, true)}{row(tr('3 autres épreuves ratées'), String(n(rest, 'fail')), n(rest, 'fail') >= 3, true)}</ul>)}
+    {box('doubt', 'Doute', 'entre les deux', <p>{opened || !done ? "Ni Échec, ni Good : il manque une preuve, ou il reste trop de doutes." : 'La période jamais vue est fermée. Tant qu\'elle le reste, Doute est le mieux possible.'}</p>)}
+    {box('good', 'Good', 'il faut tout', <ul>{row(`${key.length} ${tr('épreuves clés réussies')}`, `${n(key, 'pass')} / ${key.length}`, n(key, 'pass') === key.length)}{row(tr('Aucune épreuve ratée'), String(n(trials, 'fail')), !n(trials, 'fail'))}{row(tr('2 doutes au plus'), String(n(trials, 'doubt')), n(trials, 'doubt') <= 2)}{row(tr('Période jamais vue ouverte'), tr(opened ? 'oui' : 'non'), !!opened)}</ul>)}</div>
+    <p className="cz-note">{tries < 2 ? <><b>Une seule version testée ?</b> <span>Sinon, écris leur nombre dans « Essais faits » : plus tu essaies, plus un coup de chance est probable.</span></> : caution}</p></>
 }
 
 export function Tribunal(c: Ctx) {

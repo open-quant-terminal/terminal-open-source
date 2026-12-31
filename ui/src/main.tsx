@@ -14,5 +14,6 @@ import './study.css'
 import './boxes.css'
 import './rows.css'
 import './rooms.css'
+import './cells.css'
 
 createRoot(document.getElementById('root')!).render(<App />)

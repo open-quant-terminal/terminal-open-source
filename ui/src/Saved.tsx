@@ -1,4 +1,4 @@
-import { Bookmark, BookmarkCheck, Download, FolderInput, PencilRuler, Play, Search as Loupe, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bookmark, BookmarkCheck, Download, FolderInput, PencilRuler, Play, Search as Loupe, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { api, day, num, pct, rule, runJob, type Money, type Spec } from './api'
 import type { Ctx } from './App'
@@ -43,7 +43,7 @@ const Curve = ({ v, big }: { v: number[]; big?: boolean }) => {
   return <svg className={'curve ' + tone(v.at(-1)! - 1)} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true"><path className="zero" d={`M0 ${y(1)}H${W}`} /><path d={d} /></svg>
 }
 
-const COLS = [['name', 'Nom'], ['dataset', 'Mesurée sur'], ['curve', 'Capital'], ['total_return', 'Rendement'], ['sharpe', 'Sharpe'], ['max_drawdown', 'Drawdown max'], ['profit_factor', 'Facteur de profit'], ['trades', 'Trades'], ['saved', 'Enregistrée le']] as const
+const COLS = [['name', 'Nom'], ['dataset', 'Mesurée sur'], ['total_return', 'Rendement'], ['sharpe', 'Sharpe'], ['max_drawdown', 'Drawdown max'], ['profit_factor', 'Facteur de profit'], ['trades', 'Trades'], ['saved', 'Enregistrée le']] as const
 type Col = typeof COLS[number][0]
 
 /** The strategies kept by the user, with their figures on one market. */
@@ -53,7 +53,7 @@ export function Saved(c: Ctx) {
   const job = useJob<{ count: number }>('measure', c.fail)
   useEffect(() => { if (job.result && !job.busy) loadKept().catch(c.fail) }, [job.result, job.busy])
   const rows = useMemo(() => {
-    const [k, down] = by, v = (x: Kept): string | number => k === 'name' ? x.spec.name.toLowerCase() : k === 'saved' ? x.saved ?? '' : k === 'dataset' ? x.measure?.dataset ?? '' : k === 'curve' ? 0 : x.measure?.[k] ?? -Infinity
+    const [k, down] = by, v = (x: Kept): string | number => k === 'name' ? x.spec.name.toLowerCase() : k === 'saved' ? x.saved ?? '' : k === 'dataset' ? x.measure?.dataset ?? '' : x.measure?.[k] ?? -Infinity
     return (list ?? []).filter(x => `${x.spec.name} ${x.note} ${family(x.spec.family)} ${[...x.spec.long, ...x.spec.short].map(rule).join(' ')}`.toLowerCase().includes(q.toLowerCase())).sort((a, b) => (v(a) < v(b) ? -1 : v(a) > v(b) ? 1 : 0) * (down ? -1 : 1))
   }, [list, q, by])
   const on = rows.find(x => x.spec.id === pick) ?? rows.find(x => x === twin(c.spec, rows)) ?? rows[0], open = (s: Spec) => { c.setSpec(s); c.go('backtest') }
@@ -70,6 +70,7 @@ export function Saved(c: Ctx) {
   return <div className="sx-inst">
     <div className="tools-bar"><label className="seek"><Loupe size={14} /><input type="search" aria-label="Chercher" placeholder="Nom, indicateur, note…" value={q} onChange={e => setQ(e.target.value)} /></label>
       <div className="subject"><small>Marché</small><Place s={{ dataset: c.dataset, datasets: c.datasets, setDataset: c.openDataset }} /></div>
+      <label className="cz-sort">Trier par<select value={by[0]} onChange={e => { const k = e.target.value as Col; setBy([k, k !== 'name' && k !== 'dataset']) }}>{COLS.map(([k, l]) => <option key={k} value={k}>{l}</option>)}</select><button className="tool" title="Inverser l'ordre" aria-label="Inverser l'ordre" onClick={() => setBy([by[0], !by[1]])}>{by[1] ? <ArrowDown size={15} /> : <ArrowUp size={15} />}</button></label>
       <button className="tool" disabled={!list?.length || !c.dataset || job.busy} onClick={all}><Play size={15} />{job.busy ? `${tr('Calcul')} ${pct(job.share, 0)}` : 'Tester toutes sur ce marché'}</button>
       <nav aria-label="Fichiers"><label className="tool file"><FolderInput size={15} /><span>Importer</span><input type="file" accept=".json" onChange={e => { const f = e.target.files?.[0]; if (f) take(f).catch(c.fail); e.target.value = '' }} /></label>
         <button className="tool" disabled={!rows.length} onClick={() => send(rows)}><Download size={15} /><span>Tout exporter</span></button></nav></div>
@@ -80,11 +81,12 @@ export function Saved(c: Ctx) {
         <li><b>Crée une stratégie</b><span>En une phrase, ou avec les indicateurs de ton choix.</span><button onClick={() => c.go('strategies')}>Créer une stratégie</button></li>
         <li><b>Clique sur Enregistrer</b><span>Le bouton est en haut de tous les écrans, à côté du nom de la stratégie.</span></li>
         <li><b>Retrouve-la ici</b><span>Avec ses règles, tes notes et ses résultats sur le marché de ton choix.</span></li></ol></div>
-    : <div className="sx-page p-mine"><Tile name="Mes stratégies" area="a" note={String(rows.length)}>{!rows.length ? <Empty>Aucune stratégie ne correspond.</Empty> : <table className="mine"><thead><tr>{COLS.map(([k, l], i) => <th key={k} className={i > 2 ? 'n' : ''} aria-sort={by[0] === k ? by[1] ? 'descending' : 'ascending' : undefined}>{k === 'curve' ? l : <button onClick={() => setBy([k, by[0] === k ? !by[1] : k !== 'name'])}>{l}{by[0] === k ? by[1] ? ' ↓' : ' ↑' : ''}</button>}</th>)}</tr></thead>
-        <tbody>{rows.map(x => { const f = x.measure; return <tr key={x.spec.id} className={'click' + (x === on ? ' on' : '')} onClick={() => setPick(x.spec.id!)} onDoubleClick={() => open(x.spec)}>
-          <td><b>{x.spec.name}</b><small>{(x.spec.long.length ? x.spec.long : x.spec.short).map(rule).join(', ')}</small></td><td>{f ? title(f.dataset) : <span className="muted">pas encore</span>}</td>
-          {f?.error ? <td colSpan={6} className="warn">{f.error}</td> : <><td>{f?.curve && <Curve v={f.curve} />}</td><td className={'n ' + tone(f?.total_return)}>{pct(f?.total_return)}</td><td className="n">{num(f?.sharpe)}</td><td className="n">{pct(f?.max_drawdown)}</td><td className="n">{num(f?.profit_factor)}</td><td className="n">{f?.trades ?? '–'}</td></>}
-          <td className="n">{x.saved?.slice(0, 10) ?? '–'}</td></tr> })}</tbody></table>}</Tile>
+    : <div className="sx-page p-mine"><Tile name="Mes stratégies" area="a" note={String(rows.length)}>{!rows.length ? <Empty>Aucune stratégie ne correspond.</Empty> : <div className="cz-cards">{rows.map(x => { const f = x.measure, cells: [string, string, string?][] = [['Rendement', pct(f?.total_return), tone(f?.total_return)], ['Sharpe', num(f?.sharpe)], ['Drawdown', pct(f?.max_drawdown)], ['Trades', f?.trades == null ? '–' : num(f.trades, 0)]]
+          return <article key={x.spec.id} className={'cz-card cz-strat' + (x === on ? ' on' : '')} tabIndex={0} aria-label={x.spec.name} onClick={() => setPick(x.spec.id!)} onDoubleClick={() => open(x.spec)} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && setPick(x.spec.id!)}>
+            <div className="cz-top"><div><b title={x.spec.name}>{x.spec.name}</b><small>{(x.spec.long.length ? x.spec.long : x.spec.short).map(rule).join(', ')}</small></div></div>
+            {f?.error ? <p className="cz-none warn">{f.error}</p> : f?.curve ? <Curve v={f.curve} big /> : <p className="cz-none">Pas encore testée sur un marché</p>}
+            <dl className="cz-four">{cells.map(([k, v, cls]) => <div key={k}><dt>{k}</dt><dd className={cls}>{v}</dd></div>)}</dl>
+            <div className="cz-foot"><span>{[f ? title(f.dataset) : '', x.saved?.slice(0, 10) ?? ''].filter(Boolean).join(', ')}</span><button onClick={e => { e.stopPropagation(); open(x.spec) }}>Ouvrir</button></div></article> })}</div>}</Tile>
       {on && <Tile name="Fiche" area="b" cls="pad" note={family(on.spec.family)}><div className="mine-card" key={on.spec.id}><h1>{on.spec.name}</h1>
         <div className="finish"><button className="primary" onClick={() => open(on.spec)}>Ouvrir le backtest</button><button onClick={() => c.edit(on.spec)}><PencilRuler size={13} />Modifier les règles</button><button onClick={() => c.save(on.spec)}>Renommer</button><button onClick={() => send([on])}>Exporter</button><Drop name={on.spec.name} run={() => drop(on).catch(c.fail)} /></div>
         {m?.curve && <><Curve v={m.curve} big /><dl className="facts"><div><dt>Rendement</dt><dd className={tone(m.total_return)}>{pct(m.total_return)}</dd></div><div><dt>Sharpe</dt><dd>{num(m.sharpe)}</dd></div><div><dt>Drawdown max</dt><dd>{pct(m.max_drawdown)}</dd></div><div><dt>Facteur de profit</dt><dd>{num(m.profit_factor)}</dd></div><div><dt>Gagnants</dt><dd>{pct(m.win_rate)}</dd></div><div><dt>Trades</dt><dd>{m.trades}</dd></div></dl>

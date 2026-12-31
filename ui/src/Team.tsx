@@ -33,5 +33,4 @@ export const Members = ({ t, pass }: { t: Info; pass: number }) => { const alone
   {t.left.length > 0 && <><h3 className="bandlet">Laissées de côté</h3><dl className="lines wide">{t.left.map((l, i) => <div key={i}><dt>{l.name}</dt><dd>{l.why === 'still' ? tr('aucun trade') : `${tr('copie de')} ${l.twin}, ${num(l.correlation)}`}</dd></div>)}</dl></>}</Tile> }
 
 /** A screen that waits for its run: what will be read, what it takes, one button. */
-export const Ready = ({ name, say, list, go, off, label, children }: { name: string; say: string; list: [string, string][]; go: () => void; off?: boolean; label: string; children?: React.ReactNode }) => <div className="await"><div><h2>{name}</h2><p>{say}</p>{children}
-  <dl>{list.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl><button className="primary" disabled={off} onClick={go}>{label}</button></div></div>
+export const Ready = ({ name, say, go, off, label }: { name: string; say: string; go: () => void; off?: boolean; label: string }) => <div className="await simple"><div><h2>{name}</h2><p>{say}</p><button className="primary" disabled={off} onClick={go}>{label}</button></div></div>

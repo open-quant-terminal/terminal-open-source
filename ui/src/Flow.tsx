@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { ExternalLink } from 'lucide-react'
 import { api, brief, day, num } from './api'
 import type { Ctx } from './App'
-import { Dial } from './Core'
+import { Mood } from './Cells'
 import { ink } from './design'
 import { FlowDesk, Pick, usePlace } from './FlowDesk'
 import { Empty, Group, Tabs, Tile, tone } from './Kit'
@@ -61,8 +61,8 @@ function Options({ coin }: { coin: string }) {
 
 function OnChain({ coin }: { coin: string }) {
   const o = useFeed<Chain>(`/openfeeds/onchain?coin=${coin}`, 1800), d = o.data; if (!d) return <Wait why={o.why} />
-  const fear = d.fear_greed.values.at(-1), charts: [string, string[], (number | null)[], (v: number) => string][] = [...Object.entries(d.chain.series).filter(([k]) => k !== 'PriceUSD').map(([k, s]): [string, string[], (number | null)[], (v: number) => string] => [s.label, d.chain.time, s.values, v => k === 'CapMVRVCur' ? num(v) : k === 'FeeTotNtv' ? num(v, 1) : k === 'HashRate' ? num(v / 1e6, 0) + ' EH/s' : brief(v)]), ['Stablecoins en circulation', d.stablecoins.time, d.stablecoins.usd, v => brief(v) + '$'], ['Argent déposé dans la finance décentralisée', d.locked.time, d.locked.usd, v => brief(v) + '$']]
-  return <div className="sx-page p-chain"><Tile name="Peur et avidité" note={d.fear_greed.credit}><div className="dials"><Dial value={(fear ?? 0) / 100} tone={fear == null ? '' : fear < 25 ? 'down' : fear > 75 ? 'up' : 'warn'} big={num(fear, 0)} small="sur 100" /></div><div className="fill"><Lines label="Peur et avidité" rows={[{ name: 'Indice', values: d.fear_greed.values, color: ink('--lineA') }]} base={50} at={d.fear_greed.time} say={v => num(v, 0)} /></div></Tile>
+  const charts: [string, string[], (number | null)[], (v: number) => string][] = [...Object.entries(d.chain.series).filter(([k]) => k !== 'PriceUSD').map(([k, s]): [string, string[], (number | null)[], (v: number) => string] => [s.label, d.chain.time, s.values, v => k === 'CapMVRVCur' ? num(v) : k === 'FeeTotNtv' ? num(v, 1) : k === 'HashRate' ? num(v / 1e6, 0) + ' EH/s' : brief(v)]), ['Stablecoins en circulation', d.stablecoins.time, d.stablecoins.usd, v => brief(v) + '$'], ['Argent déposé dans la finance décentralisée', d.locked.time, d.locked.usd, v => brief(v) + '$']]
+  return <div className="sx-page p-chain"><Tile name="Peur et avidité" note={d.fear_greed.credit}><Mood values={d.fear_greed.values} time={d.fear_greed.time} /></Tile>
     {charts.map(([name, at, values, say]) => <Tile key={name} name={name} note={`${say(values.filter((v): v is number => v != null).at(-1) ?? 0)} · ${at === d.chain.time ? 'Coin Metrics' : 'DefiLlama'}`}><div className="fill"><Lines label={name} rows={[{ name, values, color: ink('--series') }]} at={at} say={say} area /></div></Tile>)}</div>
 }
 
