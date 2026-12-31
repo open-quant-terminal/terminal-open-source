@@ -1,5 +1,7 @@
 /** English of the portfolio on a prop account, of the account optimiser and of the screens redone with them. */
 export const TEAM: Record<string, string> = {
+  'Avance': 'Lead', 'Selon la durée du trade, en bougies': 'By length of trade, in bars', 'Meilleure année': 'Best year', 'Pire année': 'Worst year', 'Devant': 'Ahead', 'Mois devant': 'Months ahead', 'chaque sortie, puis ce qui reste': 'each exit, then what is left', 'Reste': 'Left', 'résultat net': 'net result', 'Argent gagné ou perdu par type de sortie': 'Money won or lost by type of exit', 'MAE, MFE et résultat selon la durée': 'MAE, MFE and result by length',
+  'Ton plan, réglage par réglage': 'Your plan, setting by setting', 'Essayé': 'Tried', 'Rien ne fait mieux.': 'Nothing does better.', 'Écart au contrôle, avec sa marge. Le trait fin est zéro.': 'Difference on the check days, with its margin. The thin line is zero.',
   'Ce que je teste': 'What I test', 'Stratégie affichée': 'Strategy on screen', 'Portefeuille de': 'Portfolio of', 'Tester en prop firm': 'Test on a prop firm',
   'Il faut au moins 5 stratégies.': 'At least 5 strategies are needed.', 'Il faut au moins 5 stratégies dans le portefeuille. Un clic ouvre cet onglet.': 'The portfolio needs at least 5 strategies. One click opens that tab.',
   "Écarte les stratégies qui se copient, partage le risque, puis ouvre le simulateur. La stratégie affichée en haut ne change pas.": 'Leaves out strategies that copy each other, shares the risk, then opens the simulator. The strategy shown at the top does not change.',

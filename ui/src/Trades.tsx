@@ -4,7 +4,6 @@ import { cash, day, num, pct } from './api'
 import type { Ctx } from './App'
 import { Hist, REASON, exportTrades, question, shown, type Full, type T } from './Backtest'
 import { place } from './clock'
-import { Swing } from './Rows'
 import { ink } from './design'
 import { Choose, Desk, Empty, Tabs, Tile, tone, useAsk } from './Kit'
 import { wanted } from './Introspection'
@@ -45,9 +44,11 @@ const Heads = ({ r }: { r: Full }) => {
   return <dl className="bt-heads">{list.map(([k, v, w, q]) => <div key={k} className={tone(q)}><dt>{k}</dt><dd>{v}</dd><small>{w}</small></div>)}</dl>
 }
 
-/** One finding: the figure, what it is compared with, what it says, what to do. */
-type Found = { name: string; value: string; todo: string; why: string; beside: string }
-const Findings = ({ list }: { list: Found[] }) => <table className="noted"><thead><tr><th /><th className="n">Mesuré</th><th className="n">Repère</th><th className="n">Conclusion</th></tr></thead><tbody>{list.map(x => <tr key={x.name}><td><b>{x.name}</b><small>{x.why}</small></td><td className="n"><b>{x.value}</b></td><td className="n">{x.beside}</td><td className="n">{x.todo}</td></tr>)}</tbody></table>
+/** One finding: the figure and what it is compared with, on the same rail. */
+type Found = { name: string; value: number; mark: number; at: string; todo: string; ok: boolean; why: string }
+const Findings = ({ list, u }: { list: Found[]; u: string }) => <div className="lessons">{list.map(x => { const lo = Math.min(0, x.value, x.mark), hi = Math.max(x.value, x.mark, .01) * 1.12, X = (v: number) => (v - lo) / (hi - lo) * 100, right = X(x.mark) > 50
+  return <section key={x.name}><header><b>{x.name}</b><em className={x.ok ? 'up' : 'warn'}>{x.todo}</em></header>
+    <div className="lesson-rail"><strong>{num(x.value)}{u}</strong><div><i style={{ left: `${X(Math.min(0, x.value))}%`, width: `${Math.abs(X(x.value) - X(0))}%` }} /><u style={{ left: `${X(x.mark)}%` }} /><small style={right ? { right: `${100 - X(x.mark)}%` } : { left: `${X(x.mark)}%` }}>{x.at}</small></div></div><p>{x.why}</p></section> })}</div>
 
 function Moves({ r, m, open }: { r: Full; m?: Review; open: (t: T) => void }) {
   const u = unit(r), t = r.trades, won = t.filter(x => x.pnl > 0), lost = t.filter(x => x.pnl <= 0), deep = middle(won.map(x => x.worst), .9), hope = middle(lost.map(x => x.best)), x = m?.exits, own = x?.r.at(-1)?.at(-1)
@@ -55,15 +56,15 @@ function Moves({ r, m, open }: { r: Full; m?: Review; open: (t: T) => void }) {
   const lvl = (v: number | null, sign: string) => v == null ? tr('Le tien') : `${sign}${num(v, v % 1 ? (v * 10) % 1 ? 2 : 1 : 0)}${u}`, same = best && x && best[0] === x.stops.length - 1 && best[1] === x.goals.length - 1
   const win = mean(won.map(x => x.r)), top = best && x ? x.r[best[0]][best[1]] : null, more = top != null && own != null ? top - own : null
   const said: Found[] = [], far = Math.max(...t.map(x => x.worst), .01)
-  if (deep != null) said.push({ name: 'Place du stop', value: `${num(deep)}${u}`, beside: r.stop ? tr('ton stop 1 R') : `${tr('pire trade')} ${num(far)}%`, todo: !r.stop ? '' : deep < .75 ? 'Marge à tester' : 'Bien placé', why: '9 gagnants sur 10 ne sont jamais allés plus bas que ce creux.' })
-  if (hope != null) said.push({ name: 'Gains rendus', value: `${num(hope)}${u}`, beside: `${tr('gain moyen')} ${num(win)}${u}`, todo: hope > (win ?? 0) / 2 ? 'À surveiller' : 'Peu', why: "Un perdant sur deux avait d'abord gagné au moins autant." })
-  if (best && x && own != null && top != null) said.push({ name: "D'autres sorties", value: `${num(own)}${u}`, beside: more! < .005 ? tr('la meilleure case') : `${tr('meilleure case')} ${num(top)}${u}`, todo: more! > .05 ? 'À tester' : 'Rien à gagner', why: same || more! < .005 ? 'Aucune autre case du tableau ne fait mieux.' : `${tr('Stop')} ${lvl(x.stops[best[0]], '−').toLowerCase().replace(' r', ' R')}, ${tr('objectif')} ${lvl(x.goals[best[1]], '+').toLowerCase().replace(' r', ' R')}. ${tr('Choisi après coup, à confirmer sur la période jamais vue.')}` })
+  if (deep != null) said.push({ name: 'Place du stop', value: deep, mark: r.stop ? 1 : far, at: r.stop ? tr('ton stop 1 R') : `${tr('pire trade')} ${num(far)}%`, todo: !r.stop ? '' : deep < .75 ? 'Marge à tester' : 'Bien placé', ok: deep >= .75, why: '9 gagnants sur 10 ne sont jamais allés plus bas que ce creux.' })
+  if (hope != null) said.push({ name: 'Gains rendus', value: hope, mark: win ?? 0, at: `${tr('gain moyen')} ${num(win)}${u}`, todo: hope > (win ?? 0) / 2 ? 'À surveiller' : 'Peu', ok: hope <= (win ?? 0) / 2, why: "Un perdant sur deux avait d'abord gagné au moins autant." })
+  if (best && x && own != null && top != null) said.push({ name: "D'autres sorties", value: own, mark: top, at: more! < .005 ? tr('la meilleure case') : `${tr('meilleure case')} ${num(top)}${u}`, todo: more! > .05 ? 'À tester' : 'Rien à gagner', ok: more! <= .05, why: same || more! < .005 ? 'Aucune autre case du tableau ne fait mieux.' : `${tr('Stop')} ${lvl(x.stops[best[0]], '−').toLowerCase().replace(' r', ' R')}, ${tr('objectif')} ${lvl(x.goals[best[1]], '+').toLowerCase().replace(' r', ' R')}. ${tr('Choisi après coup, à confirmer sur la période jamais vue.')}` })
   return <div className="sx-page p-tr-moves">
     <Tile name="Chaque trade, de son pire à son meilleur moment" area="sc" note="clique pour revoir un trade"><Cloud r={r} open={open} /></Tile>
     <Tile name="Comment un trade avance" area="ro" note={<span className="legend-row"><span><i style={{ background: 'var(--up)' }} />Gagnants</span><span><i style={{ background: 'var(--down)' }} />Perdants</span></span>}>{m ? <Roads m={m} u={u} /> : <Empty>Calcul…</Empty>}</Tile>
     <Tile name="Répartition du MAE et du MFE" area="mi" note={<span className="legend-row"><span><i style={{ background: 'var(--lineD)' }} />MAE</span><span><i style={{ background: 'var(--lineB)' }} />MFE</span></span>}><Mirror r={r} /></Tile>
     <Tile name="Et avec d'autres sorties ?" area="ex" note="résultat moyen par trade, mêmes entrées">{x ? <Heat corner="Stop / objectif" rows={x.stops.map(v => lvl(v, '−'))} cols={x.goals.map(v => lvl(v, '+'))} v={x.r} say={v => num(v)} on={(i, j) => i === x.stops.length - 1 && j === x.goals.length - 1} /> : <Empty>Calcul…</Empty>}<p className="note">Case encadrée : tes sorties. Si le stop et l'objectif sont touchés dans la même bougie, le stop est compté.</p></Tile>
-    <Tile name="À retenir" area="sa"><Findings list={said} /></Tile></div>
+    <Tile name="À retenir" area="sa"><Findings list={said} u={u} /></Tile></div>
 }
 
 /** Pain on one axis, hope on the other. Above the diagonal, the trade offered more than it asked. */
@@ -111,13 +112,27 @@ function Results({ r }: { r: Full }) {
   const runs = useMemo(() => { const out = { win: [] as number[], loss: [] as number[] }; let k = 0, was: boolean | undefined; for (const x of t) { const w = x.pnl > 0; if (w === was) k++; else { if (was != null) out[was ? 'win' : 'loss'].push(k); k = 1; was = w } } if (was != null) out[was ? 'win' : 'loss'].push(k); return out }, [r])
   const long = Math.min(12, Math.max(...runs.win, ...runs.loss, 1)), at = (v: number[], i: number) => v.filter(x => i === 12 ? x >= 12 : x === i).length
   const sum = (l: T[]) => l.reduce((a, x) => a + x.pnl, 0), won = (l: T[]) => pct(l.filter(x => x.pnl > 0).length / l.length, 0)
-  const why = (['stop', 'target', 'signal', 'end'] as const).map((k): [string, T[]] => [REASON[k][0].toUpperCase() + REASON[k].slice(1), t.filter(x => x.reason === k)]).filter(x => x[1].length), most = Math.max(...[...sides, ...why].map(x => Math.abs(sum(x[1]))))
+  const why = (['stop', 'target', 'signal', 'end'] as const).map((k): [string, T[]] => [REASON[k][0].toUpperCase() + REASON[k].slice(1), t.filter(x => x.reason === k)]).filter(x => x[1].length)
   return <div className="sx-page p-tr-results">
     <Tile name="Un trait par trade, puis leur somme" area="cu" note={`${tr('en')} ${u.trim()}`}><Pulse r={r} /></Tile>
     <Tile name="Distribution" area="di"><Hist r={r} /></Tile>
-    <Tile name="D'où vient l'argent" area="or"><table className="flow"><thead><tr><th /><th>Trades</th><th>Gagnants</th><th>Moyenne</th><th>Perd, gagne</th><th>Résultat</th></tr></thead>{[sides.filter(x => x[1].length), why].map((g, i) => <tbody key={i}>{g.map(([k, l]) => <tr key={k}><td>{k}</td><td>{num(l.length, 0)}</td><td>{won(l)}</td><td>{`${num(mean(l.map(x => x.r)))}${u}`}</td><td><Swing v={sum(l)} top={most} /></td><td className={tone(sum(l))}>{cash(sum(l), r.cur)}</td></tr>)}</tbody>)}<tfoot><tr><td>Total</td><td>{num(t.length, 0)}</td><td>{won(t)}</td><td>{`${num(mean(t.map(x => x.r)))}${u}`}</td><td><Swing v={sum(t)} top={most} /></td><td className={tone(sum(t))}>{cash(sum(t), r.cur)}</td></tr></tfoot></table></Tile>
+    <Tile name="D'où vient l'argent" area="or" note="chaque sortie, puis ce qui reste"><Falls r={r} steps={why.map(([k, l]) => ({ name: k, sum: sum(l), n: l.length, won: won(l), avg: mean(l.map(x => x.r)) }))} />
+      <dl className="purse">{(sides.every(x => x[1].length) ? [...sides, ['Total', t] as [string, T[]]] : sides.filter(x => x[1].length)).map(([k, l]) => <div key={k}><dt>{k}</dt><dd className={tone(sum(l))}>{cash(sum(l), r.cur)}</dd><small title={`${num(l.length, 0)} trades`}>{`${won(l)} ${tr('gagnants')}, ${num(mean(l.map(x => x.r)))}${u}`}</small></div>)}</dl></Tile>
     <Tile name="Séries" area="se" note="gains et pertes à la suite"><Bars label="Longueur des séries" v={Array.from({ length: long * 2 }, (_, i) => i < long ? -at(runs.loss, long - i) : at(runs.win, i - long + 1))} names={Array.from({ length: long * 2 }, (_, i) => String(i < long ? long - i : i - long + 1))} say={v => `${num(Math.abs(v), 0)}`} /></Tile>
     <Tile name={`Résultat moyen sur ${r.window} trades`} area="ro"><Rolling r={r} /></Tile></div>
+}
+
+/** Money by kind of exit: each step starts where the last one ended, what is left stands at the end. */
+type Step = { name: string; sum: number; n: number; won: string; avg: number | null }
+function Falls({ r, steps }: { r: Full; steps: Step[] }) {
+  const u = unit(r), list = useMemo(() => { let a = 0; return [...[...steps].sort((x, y) => y.sum - x.sum).map(s => ({ ...s, from: a, to: a += s.sum, end: false })), { name: 'Reste', sum: a, n: r.trades.length, won: '', avg: mean(r.trades.map(t => t.r)), from: 0, to: a, end: true }] }, [steps, r])
+  const hi = Math.max(0, ...list.map(s => Math.max(s.from, s.to))), lo = Math.min(0, ...list.map(s => Math.min(s.from, s.to))), k = list.length
+  return <Plot label="Argent gagné ou perdu par type de sortie" deps={[r]} read={(w, _, at) => { const s = list[Math.floor(at.x / w * k)]; return s ? [tr(s.name), cash(s.sum, r.cur), `${num(s.n, 0)} trades${s.won ? `, ${s.won} ${tr('gagnants')}` : ''}`, `${tr('Moyenne')} ${num(s.avg)}${u}`] : null }}
+    draw={(c, w, h, at) => { const H = h - 38, W = w / k, b = Math.min(86, W * .56), Y = (v: number) => 24 + (hi - v) / (hi - lo || 1) * (H - 44), mid = (i: number) => (i + .5) * W; c.lineWidth = 1; c.textBaseline = 'middle'; c.textAlign = 'center'
+      c.strokeStyle = ink('--edge'); c.beginPath(); c.moveTo(10, Math.round(Y(0)) + .5); c.lineTo(w - 10, Math.round(Y(0)) + .5); c.stroke()
+      list.forEach((s, i) => { const y = Math.min(Y(s.from), Y(s.to)), tall = Math.max(2, Math.abs(Y(s.from) - Y(s.to))), on = at && Math.floor(at.x / w * k) === i; c.globalAlpha = !at || on ? 1 : .6; c.fillStyle = ink(s.sum >= 0 ? '--up' : '--down'); c.fillRect(mid(i) - b / 2, y, b, tall)
+        if (i < k - 1) { c.strokeStyle = ink('--soft'); c.setLineDash([3, 3]); c.beginPath(); c.moveTo(mid(i) + b / 2, Math.round(Y(s.to)) + .5); c.lineTo(mid(i + 1) - b / 2, Math.round(Y(s.to)) + .5); c.stroke(); c.setLineDash([]) }
+        c.globalAlpha = 1; const font = c.font; c.font = font.replace(/^[\d.]+px/, '600 13px'); c.fillText(`${s.sum > 0 ? '+' : ''}${cash(s.sum, r.cur)}`, mid(i), s.sum >= 0 ? y - 11 : y + tall + 12); c.fillStyle = ink('--strong'); c.fillText(tr(s.name), mid(i), h - 26); c.font = font; c.fillStyle = ink('--mid'); c.fillText(s.end ? tr('résultat net') : `${num(s.n, 0)} trades`, mid(i), h - 10) }) }} />
 }
 
 function Pulse({ r }: { r: Full }) {
@@ -148,7 +163,19 @@ function Hours({ r, m }: { r: Full; m?: Review }) {
     <Tile name={`Jour et heure d'entrée, ${place()}`} area="he" note={`${tr('résultat moyen')} (${u.trim()}), ${tr('nombre de trades dessous')}`}>{g ? <table className="week"><thead><tr><th />{Array.from({ length: 24 }, (_, h) => <th key={h}>{h}</th>)}<th>Jour</th></tr></thead><tbody>{busy.map(([d, i]) => { const n = g.count[i].reduce((a, b) => a + b, 0), s = avg(g.r[i].reduce((a, b) => a + b, 0), n); return <tr key={d}><th>{d}</th>{g.count[i].map((q, h) => { const v = avg(g.r[i][h], q); return <td key={h} className={q < 5 ? 'few' : ''} title={q ? `${tr(d)} ${h} h, ${q} trades, ${num(v)}${u}` : undefined} style={shade(v, q)}>{q ? <><b>{num(v, 1)}</b>{cell(q)}</> : null}</td> })}<td className="sum" style={shade(s, n)}><b>{num(s)}</b>{cell(n)}</td></tr> })}
       <tr className="sum"><th>Heure</th>{Array.from({ length: 24 }, (_, h) => { const v = avg(col(h), num0(h)); return <td key={h} style={shade(v, num0(h))}>{num0(h) ? <><b>{num(v, 1)}</b>{cell(num0(h))}</> : null}</td> })}<td style={shade(r.all.average_r, r.trades.length)}><b>{num(r.all.average_r)}</b>{cell(r.trades.length)}</td></tr></tbody></table> : <Empty>Calcul…</Empty>}<p className="note">Case pâle : moins de 5 trades, le hasard suffit à l'expliquer. Trier ses heures après coup embellit toujours un backtest.</p></Tile>
     <Tile name="Argent gagné par heure d'entrée" area="hh"><Bars label="Résultat par heure d'entrée" v={r.hours_paris && k === 'paris' ? r.hours_paris : r.hours} names={Array.from({ length: 24 }, (_, i) => `${i} h`)} every={3} say={v => cash(v, r.cur)} /></Tile>
-    <Tile name="Selon la durée du trade" area="du" note="moyennes, durée en bougies"><table className="flow lasts"><thead><tr><th>Durée</th><th>Trades</th><th>Gagnants</th><th>MAE</th><th>MFE</th><th>Résultat</th></tr></thead><tbody>{lives.map(x => { const v = life(x.l, t => t.r); return <tr key={x.name}><td>{x.name}</td><td>{num(x.l.length, 0)}</td><td>{pct(x.l.filter(t => t.pnl > 0).length / x.l.length, 0)}</td><td>{`−${num(life(x.l, t => t.worst))}${u}`}</td><td>{`+${num(life(x.l, t => t.best))}${u}`}</td><td className={tone(v)}>{num(v)}{u}</td></tr> })}</tbody></table></Tile></div>
+    <Tile name="Selon la durée du trade, en bougies" area="du" note={<span className="legend-row"><span><i style={{ background: 'var(--down)' }} />MAE</span><span><i style={{ background: 'var(--up)' }} />MFE</span><span><i style={{ background: 'var(--strong)' }} />Résultat</span></span>}><Lasts u={u} deps={r} list={lives.map(x => ({ name: x.name, n: x.l.length, won: x.l.filter(t => t.pnl > 0).length / x.l.length, bad: life(x.l, t => t.worst), good: life(x.l, t => t.best), r: life(x.l, t => t.r) }))} /></Tile></div>
+}
+/** One column per length of trade: how far it went against, how far it went for, and where it ended. */
+type Life = { name: string; n: number; won: number; bad: number; good: number; r: number }
+function Lasts({ list, u, deps }: { list: Life[]; u: string; deps: Full }) {
+  const hi = Math.max(.01, ...list.map(x => Math.max(x.good, x.r))), lo = -Math.max(.01, ...list.map(x => Math.max(x.bad, -x.r))), k = list.length, L = 40
+  return <Plot label="MAE, MFE et résultat selon la durée" deps={[deps]} read={(w, _, at) => { const x = list[Math.floor((at.x - L) / (w - L) * k)]; return x ? [`${x.name} ${tr('bougies')}`, `${num(x.n, 0)} trades, ${pct(x.won, 0)} ${tr('gagnants')}`, `MAE −${num(x.bad)}${u}   MFE +${num(x.good)}${u}`, `${tr('Résultat')} ${num(x.r)}${u}`] : null }}
+    draw={(c, w, h, at) => { const H = h - 74, W = (w - L) / k, b = Math.min(46, W * .4), Y = (v: number) => 10 + (hi - v) / (hi - lo) * (H - 20), mid = (i: number) => L + (i + .5) * W; c.lineWidth = 1; c.textBaseline = 'middle'
+      c.textAlign = 'right'; for (const v of nice(lo, hi, Math.max(2, H / 42))) { c.strokeStyle = ink(v ? '--grid' : '--edge'); c.beginPath(); c.moveTo(L, Math.round(Y(v)) + .5); c.lineTo(w - 6, Math.round(Y(v)) + .5); c.stroke(); c.fillStyle = ink('--soft'); c.fillText(String(+v.toFixed(2)), L - 7, Y(v)) }
+      const font = c.font, bold = font.replace(/^[\d.]+px/, '600 13px')
+      list.forEach((x, i) => { const m = mid(i), on = at && Math.floor((at.x - L) / W) === i; c.globalAlpha = !at || on ? .8 : .45; c.fillStyle = ink('--up'); c.fillRect(m - b / 2, Y(x.good), b, Y(0) - Y(x.good)); c.fillStyle = ink('--down'); c.fillRect(m - b / 2, Y(0), b, Y(-x.bad) - Y(0)); c.globalAlpha = 1
+        const y = Y(x.r); c.fillStyle = ink('--panel'); c.fillRect(m - b / 2 - 5, y - 3, b + 10, 6); c.fillStyle = ink('--strong'); c.fillRect(m - b / 2 - 5, y - 1.5, b + 10, 3)
+        c.textAlign = 'center'; c.font = bold; c.fillStyle = ink('--strong'); c.fillText(x.name, m, h - 62); c.fillStyle = ink(x.r > .005 ? '--up' : x.r < -.005 ? '--down' : '--strong'); c.fillText(`${x.r > .005 ? '+' : ''}${num(x.r)}${u}`, m, h - 44); c.font = font; c.fillStyle = ink('--mid'); c.fillText(`${num(x.n, 0)} trades`, m, h - 27); c.fillText(`${pct(x.won, 0)} ${tr('gagnants')}`, m, h - 11) }) }} />
 }
 const shade = (v: number | null, n: number) => v == null ? undefined : { background: `color-mix(in srgb, var(${v >= 0 ? '--up' : '--down'}) ${Math.round(Math.min(1, Math.abs(v)) * 46 * (n < 5 ? .35 : 1) + 4)}%, var(--panel))` }
 
