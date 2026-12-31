@@ -167,3 +167,16 @@ def test_a_position_newer_than_the_backtest_is_not_called_extra(monkeypatch):
     assert r["backtest"]["source"] == "other" and late and all(p["match"] == "none" for p in late)
     extra = [p["n"] for p in r["positions"] if p["match"] == "extra"]
     assert r["backtest"]["matched"] > 0 and r["backtest"]["extra"] == len(extra) and extra in ([], [1])  # the first one only: the backtest already held it
+
+
+def test_shape_by_hand():
+    """Average win, average loss and time in a position, for the account and for the backtest. No trade gives no figure."""
+    def lots(xs, hours, start):
+        t = pd.Timestamp(start, tz="UTC")
+        return corridor.table([{"entry_time": (t + pd.Timedelta(days=i)).isoformat(), "exit_time": (t + pd.Timedelta(days=i, hours=h)).isoformat(), "side": 1, "entry": 100.0, "exit": 101.0, "x": x}
+                               for i, (x, h) in enumerate(zip(xs, hours, strict=True))])
+    past, live = lots([0.02, -0.01] * 20, [2, 4] * 20, "2024-01-01"), lots([0.03, 0.01, -0.02], [1, 2, 3], "2025-01-01")
+    s = corridor.study(past, live, paths=200)["shape"]
+    assert s["backtest"] == pytest.approx({"win": 0.02, "loss": -0.01, "held": 3})
+    assert s["live"] == pytest.approx({"win": 0.02, "loss": -0.02, "held": 2})
+    assert corridor.study(past, live.iloc[:0], paths=200)["shape"]["live"] == {"win": None, "loss": None, "held": None}

@@ -45,19 +45,19 @@ function Drawing({ d }: { d: Draw }) {
   return <Empty>Pas assez de données.</Empty>
 }
 
-/** Four rules, each with its own verdict. The verdict of the strategy is the lowest of the four, as the server decides it. */
-function Sheet({ trials, by, got, caution, tries, opened }: { trials: Room['trials']; by: Map<string, Trial>; got?: Judged['verdict']['id']; caution: string; tries: number; opened?: boolean }) {
-  const key = trials.filter(t => t.key), rest = trials.filter(t => !t.key), n = (l: typeof trials, s: State) => l.filter(t => by.get(t.id)?.state === s).length, done = got != null, WORD = { fail: ['Échec', 'down'], doubt: ['Doute', 'warn'], good: ['Good', 'up'] } as const
-  const missed = n(key, 'fail'), passed = n(key, 'pass'), others = n(rest, 'fail'), doubts = n(trials, 'doubt'), of = lang === 'fr' ? 'sur' : 'of'
-  const rows: [string, string, string, string, keyof typeof WORD][] = [
-    ['Épreuves clés réussies', `${key.length} ${of} ${key.length}`, tr('une ratée'), `${passed} ${of} ${key.length}`, missed ? 'fail' : passed === key.length ? 'good' : 'doubt'],
-    ['Autres épreuves ratées', tr('aucune'), tr('3 ou plus'), String(others), others >= 3 ? 'fail' : others ? 'doubt' : 'good'],
-    ['Épreuves en doute', tr('2 au plus'), '–', String(doubts), doubts <= 2 ? 'good' : 'doubt'],
-    ['Période jamais vue', tr('ouverte'), '–', tr(opened ? 'ouverte' : 'fermée'), opened ? 'good' : 'doubt']]
-  return <><table className="cz-rules"><thead><tr><th>Règle</th><th>Pour Good</th><th>Pour Échec</th><th>Toi</th><th>Avis</th></tr></thead>
-    <tbody>{rows.map(([k, good, bad, own, s]) => <tr key={k}><td>{k}</td><td>{good}</td><td>{bad}</td><td><b>{done ? own : '–'}</b></td><td className={done ? WORD[s][1] : ''}><b>{done ? WORD[s][0] : '–'}</b></td></tr>)}</tbody>
-    <tfoot><tr className={done ? WORD[got][1] : ''}><td colSpan={4}>Le verdict est l'avis le plus bas des quatre</td><td><b>{done ? WORD[got][0] : '–'}</b></td></tr></tfoot></table>
-    <p className="cz-note">{tries < 2 ? <><b>Une seule version testée ?</b> <span>Sinon, écris leur nombre dans « Essais faits » : plus tu essaies, plus un coup de chance est probable.</span></> : caution}</p></>
+/** Every trial once, in boxes of one size, the key ones first. The two opinions give the verdict of the server: the lowest wins. */
+function Sheet({ trials, by, got }: { trials: Room['trials']; by: Map<string, Trial>; got?: Judged['verdict']['id'] }) {
+  const key = trials.filter(t => t.key), rest = trials.filter(t => !t.key), n = (l: typeof trials, s: State) => l.filter(t => by.get(t.id)?.state === s).length, done = got != null, OPINION = { fail: ['Échec', 'down'], doubt: ['Doute', 'warn'], good: ['Good', 'up'] } as const
+  const failed = n(rest, 'fail'), of = lang === 'fr' ? 'sur' : 'of'
+  // Three failures fail the strategy. One, or more than two doubts, leaves a doubt. A doubt on a key trial is already told by the first line.
+  const rows: [string, typeof trials, keyof typeof OPINION][] = [
+    ['Épreuves clés', key, n(key, 'fail') ? 'fail' : n(key, 'pass') === key.length ? 'good' : 'doubt'],
+    ['Autres épreuves', rest, failed >= 3 ? 'fail' : failed || n(rest, 'doubt') > 2 ? 'doubt' : 'good']]
+  const left = key.length - n(key, 'pass')
+  const why = !done ? 'Lance les tests pour avoir la réponse.' : got === 'good' ? 'Elle passe les épreuves clés, même sur la période jamais vue.' : got === 'fail' ? (n(key, 'fail') ? 'Une seule épreuve clé ratée suffit pour un échec.' : 'Trois épreuves ratées suffisent pour un échec.') : left ? tr(left > 1 ? 'Il reste {n} épreuves clés à réussir.' : 'Il reste une épreuve clé à réussir.').replace('{n}', String(left)) : "Les épreuves clés passent, mais d'autres restent fragiles."
+  return <div className="cz-count">{rows.map(([name, list, s]) => <div key={name} style={{ flexGrow: Math.ceil(list.length / 4) }}><div><b>{name}</b><small>{done ? `${n(list, 'pass')} ${of} ${list.length} ${tr('réussies')}` : `${list.length} ${tr('à passer')}`}</small></div>
+      <span>{list.map(t => { const x = by.get(t.id)?.state; return <i key={t.id} className={x ? TONE[x] : ''} title={x && `${tr(t.name)}, ${tr(WORD[x]).toLowerCase()}`}>{t.name}</i> })}</span><u className={done ? OPINION[s][1] : ''}>{done ? OPINION[s][0] : '–'}</u></div>)}
+    <footer><b>Verdict</b><small>{why}</small><u className={done ? OPINION[got][1] : ''}>{done ? OPINION[got][0] : '–'}</u></footer></div>
 }
 
 export function Tribunal(c: Ctx) {
@@ -82,6 +82,6 @@ export function Tribunal(c: Ctx) {
         {seen ? <div className="fill"><Drawing key={seen.id} d={seen.draw} /></div> : growing?.samples && growing.samples.length > 4 && growing.real != null ? <div className="fill"><Drawing d={{ kind: 'dots', samples: growing.samples, real: growing.real, mark: growing.threshold ?? undefined }} /></div> : <Empty>{growing ? 'Calcul…' : "Cette épreuve n'a pas encore eu lieu."}</Empty>}</>}</Tile>
       <Tile name="Ce qui a pesé" area="pe">{r ? <><ul className="weighs">{r.verdict.weighs.map(w => <li key={w.id}><button onClick={() => setPick(w.id)}><i className={TONE[w.state]} /><b>{w.name}</b><span>{phrase(w.reason)}</span></button></li>)}</ul>
         {!r.opened && c.unseen > 0 && <div className="sealed"><div><b>La période jamais vue est fermée</b><span>{`${num(r.sample.sealed_bars, 0)} ${tr("bougies gardées de côté. Ouvre-les une seule fois, quand la stratégie est définitive.")}`}</span></div><button disabled={old} onClick={() => start(true)}>Ouvrir et juger</button></div>}</> : <Empty>Le verdict et ses raisons s'écrivent ici.</Empty>}</Tile>
-      <Tile name="Ce qui décide du verdict" area="re" note="règles fixées avant le test"><Sheet trials={room.trials} by={by} got={r?.verdict.id} caution={room.caution} tries={tries} opened={r?.opened} /></Tile>
+      <Tile name="Ce qui décide du verdict" area="re" note="règles fixées avant le test"><Sheet trials={room.trials} by={by} got={r?.verdict.id} /></Tile>
     </div>}</div>
 }

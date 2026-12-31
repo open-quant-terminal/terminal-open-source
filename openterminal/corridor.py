@@ -186,7 +186,13 @@ def study(past: pd.DataFrame, live: pd.DataFrame, now: pd.Timestamp | None = Non
     time.update(live=float(s["lines"]["time"][-1] / hours) if hours else None, backtest=float(gap[1:].mean()), low=time["low"] / hours if hours else None,
                 high=time["high"] / hours if hours else None)
     slip = slippage(live, theory, step, expected) if theory is not None else None
-    return {"status": s["status"], "label": STATUS[s["status"]], "why": s["why"], "side": s["side"], "since": s["since"], "say": _say(s, n, need, slip), "trades": n, "backtest_trades": len(x),
+
+    def shape(t: pd.DataFrame) -> dict:
+        """Average win, average loss and hours in a position. Told side by side, never judged: they do not enter the status."""
+        r, held = t["x"].to_numpy(), (t["exit"] - t["entry"]).dt.total_seconds().to_numpy() / 3600
+        return {"win": float(r[r > 0].mean()) if (r > 0).any() else None, "loss": float(r[r <= 0].mean()) if (r <= 0).any() else None, "held": float(held.mean()) if len(held) else None}
+    return {"shape": {"live": shape(live), "backtest": shape(past)},
+            "status": s["status"], "label": STATUS[s["status"]], "why": s["why"], "side": s["side"], "since": s["since"], "say": _say(s, n, need, slip), "trades": n, "backtest_trades": len(x),
             "needed": need["trades"], "needed_beyond": need["beyond"], "enough": bool(need["trades"] and n >= need["trades"]), "horizon": cal["horizon"], "false_alarms": {"out": OUT, "watch": WATCH},
             "bands": {"at": list(range(1, top + 1)), "p5": bands[0], "p25": bands[1], "p50": bands[2], "p75": bands[3], "p95": bands[4],
                       "limit_low": mid - cal["out"] * spread, "limit_high": mid + cal["out"] * spread},
