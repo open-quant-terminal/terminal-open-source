@@ -4,7 +4,7 @@ import { Fragment, useEffect, useMemo, useRef, useState } from 'react'
 import { api, num, pct, type Spec } from './api'
 import type { Ctx } from './App'
 import { MarketPick, type Markets } from './Create'
-import { looked, question } from './Backtest'
+import { question } from './Backtest'
 import { ink } from './design'
 import { useCanvas } from './fx'
 import { Choice, Choose, Empty, Field, Group, Keep, Old, Place, Strip, Tabs, Tile, loadKept, title, tone, useJob, useStrategies } from './Kit'
@@ -13,6 +13,8 @@ import { Plot } from './Plots'
 import { Console } from './Run'
 import { Sizes } from './Designs'
 import { Go } from './Variants'
+import { Tune } from './Plan'
+import { Members, Source, subject, type Info } from './Team'
 
 /** Same fields as the server. Everything is a share of the account size. */
 export type RulesOf = { targets: number[]; max_loss: number; drawdown: string; drawdown_funded: string; lock: number | null; lock_funded: number | null; daily_loss: number; daily_ends_account: boolean; min_days: number; max_days: number; consistency: number; consistency_funded: number
@@ -32,17 +34,19 @@ const BASE: RulesOf = { targets: [.08], max_loss: .1, drawdown: 'static', drawdo
 const money = (v: number | null | undefined, c = 'USD', d = 0) => v == null ? '–' : `${num(v, d)}${c === 'EUR' ? '€' : '$'}`
 const phases = (a: { targets: (number | null)[] }) => a.targets.length ? a.targets.map(t => t == null ? '?' : pct(t, Number.isInteger(+(t * 100).toFixed(6)) ? 0 : 1)).join(' + ') : tr('aucun, financé')
 
-const TABS = [['make', 'Générer des stratégies'], ['one', 'Simuler ma stratégie'], ['all', 'Comparer les prop firms']] as const
+const TABS = [['make', 'Générer des stratégies'], ['one', 'Simuler ma stratégie'], ['tune', 'Optimiser le compte'], ['all', 'Comparer les prop firms']] as const
 export function Prop(c: Ctx) {
-  const [tab, setTab] = useState<typeof TABS[number][0]>('make'), [book, setBook] = useState<Book>(), [id, setId] = useState(localStorage.getItem('prop-account') ?? 'ftmo_2step_100k'), [own, setOwn] = useState<{ id: string; rules: RulesOf }>(), [part, setPart] = useState<PartOf>('all'), [turn, setTurn] = useState(0)
+  const [tab, setTab] = useState<typeof TABS[number][0]>(c.team?.on ? 'one' : 'make'), [book, setBook] = useState<Book>(), [id, setId] = useState(localStorage.getItem('prop-account') ?? 'ftmo_2step_100k'), [own, setOwn] = useState<{ id: string; rules: RulesOf }>(), [part, setPart] = useState<PartOf>('all'), [turn, setTurn] = useState(0)
   useEffect(() => { if (!book) api<Book>('/prop').then(setBook).catch(c.fail) }, [])
+  // A portfolio sent from its own screen opens the simulator.
+  const sent = useRef(c.team); useEffect(() => { if (sent.current !== c.team) { sent.current = c.team; if (c.team?.on && tab !== 'tune') setTab('one') } }, [c.team])
   const a = book?.accounts.find(x => x.id === id) ?? book?.accounts.find(x => x.rules), rules = a && (own?.id === a.id ? own.rules : a.rules ?? undefined)
   const pick = (x?: Account) => { if (x) { setId(x.id); localStorage.setItem('prop-account', x.id) } }
   if (!book || !a) return <Empty>Lecture des règles…</Empty>
   /** From a generated row to the simulator: same market, account, rules and risk, so the same figures. */
-  const show = async (x: Row, dataset: string, was: Asked) => { try { await c.reload(dataset); setId(was.id); localStorage.setItem('prop-account', was.id); setOwn(JSON.stringify(book.accounts.find(k => k.id === was.id)?.rules) === JSON.stringify(was.rules) ? undefined : { id: was.id, rules: was.rules }); c.setMoney({ ...was.money, currency: c.money.currency, risk: x.risk, allocation: x.allocation }); c.setSpec(x.spec); setPart('unseen'); setTurn(n => n + 1); setTab('one') } catch (e) { c.fail(e) } }
+  const show = async (x: Row, dataset: string, was: Asked) => { try { await c.reload(dataset); setId(was.id); localStorage.setItem('prop-account', was.id); setOwn(JSON.stringify(book.accounts.find(k => k.id === was.id)?.rules) === JSON.stringify(was.rules) ? undefined : { id: was.id, rules: was.rules }); c.setMoney({ ...was.money, currency: c.money.currency, risk: x.risk, allocation: x.allocation }); c.setSpec(x.spec); c.setTeam({ on: false, method: c.team?.method ?? 'risk_parity' }); setPart('unseen'); setTurn(n => n + 1); setTab('one') } catch (e) { c.fail(e) } }
   const p = { c, a, rules }, left = <Card a={a} book={book} rules={rules} own={own?.id === a.id} edit={r => setOwn(r && { id: a.id, rules: r })} />, chooser = <Chooser book={book} a={a} pick={pick} />, tabs = <Tabs list={TABS} on={tab} set={setTab} />
-  return <div className="sx-inst rows"><Keep on={tab} show={{ make: () => <Make {...p} show={show} chooser={chooser} tabs={tabs} left={left} />, one: () => <One {...p} turn={turn} part={part} setPart={setPart} chooser={chooser} tabs={tabs} left={left} />, all: () => <All c={c} book={book} a={a} pick={pick} tabs={tabs} left={left} /> }} /></div>
+  return <div className="sx-inst rows"><Keep on={tab} show={{ make: () => <Make {...p} show={show} chooser={chooser} tabs={tabs} left={left} />, one: () => <One {...p} turn={turn} part={part} setPart={setPart} chooser={chooser} tabs={tabs} left={left} />, tune: () => <Tune c={c} a={a} rules={rules} book={book.accounts} chooser={chooser} tabs={tabs} left={left} pick={i => pick(book.accounts.find(x => x.id === i))} />, all: () => <All c={c} book={book} a={a} pick={pick} tabs={tabs} left={left} /> }} /></div>
 }
 type PartOf = 'all' | 'past' | 'unseen'
 type Asked = { id: string; rules: RulesOf; account: string; size: number; currency: string; market: string; money: Ctx['money'] }
@@ -57,17 +61,6 @@ function Chooser({ book, a, pick }: { book: Book; a: Account; pick: (a?: Account
     <label>Taille<select className="mid" value={a.id} onChange={e => pick(all.find(x => x.id === e.target.value))}>{of.filter(x => x.program === a.program).map(x => <option key={x.id} value={x.id}>{num(x.size, 0)}</option>)}</select></label></Group>
 }
 
-/** What the balance may do, from the highest target to the last loss allowed. */
-function Limits({ a, known }: { a: Account; known: (k: string, s: string) => React.ReactNode }) {
-  const show = (v: number) => pct(v, 1).replace('.0%', '%'), at = (v: number) => a.size ? money(a.size * (1 + v), a.currency) : '–', many = a.targets.length > 1
-  const up = a.targets.map((t, i): [string, number | null] => [many ? `${tr('Objectif phase')} ${i + 1}` : 'Objectif', t]).sort((x, y) => (y[1] ?? 0) - (x[1] ?? 0))
-  return <table className="limits-plain"><thead><tr><th>Niveau</th><th className="n">Solde</th><th className="n">Écart</th></tr></thead><tbody>
-    {up.map(([n, t]) => <tr key={n}><td>{n}</td><td className="n">{t == null ? '–' : at(t)}</td><td className="n"><b>{known('target', t == null ? '–' : `+${show(t)}`)}</b></td></tr>)}
-    <tr className="zero"><td>Départ</td><td className="n">{at(0)}</td><td /></tr>
-    <tr><td>Perte du jour</td><td className="n">{a.daily_loss ? at(-a.daily_loss) : ''}</td><td className="n"><b>{known('daily_loss', a.daily_loss ? `-${show(a.daily_loss)}` : tr('sans limite'))}</b></td></tr>
-    <tr><td>Perte max</td><td className="n">{a.max_loss ? at(-a.max_loss) : ''}</td><td className="n"><b>{known('max_loss', a.max_loss ? `-${show(a.max_loss)}` : '–')}</b></td></tr></tbody></table>
-}
-
 /** Every rule of the account, what was not published, and where it was read. */
 function Card({ a, book, rules, own, edit }: { a: Account; book: Book; rules?: RulesOf; own: boolean; edit: (r?: RulesOf) => void }) {
   const [open, setOpen] = useState(false), p = a.payout, ask = tr('non publié'), known = (k: string, s: string) => a.check.includes(k) ? <span className="warn">{s === '–' ? ask : `${s} ?`}</span> : s
@@ -75,18 +68,19 @@ function Card({ a, book, rules, own, edit }: { a: Account; book: Book; rules?: R
   const start = () => { const n = <T,>(v: T | null | undefined, or: T) => v ?? or; if (!rules) edit({ ...BASE, targets: a.targets.length || a.funded ? a.targets.map(t => n(t, .08)) : BASE.targets, max_loss: a.max_loss || .1, drawdown: a.drawdown && a.drawdown in DRAW ? a.drawdown : 'static', daily_loss: n(a.daily_loss, 0), min_days: n(a.min_days, 0), max_days: n(a.max_days, 0), consistency: n(a.consistency, 0), share: n(a.share, .8), price: a.price && a.size ? a.price / a.size : 0 }); setOpen(true) }
   const site = (u: string) => { try { return new URL(u).hostname.replace(/^www\./, '') } catch { return u } }
   type Line = [string, React.ReactNode]
+  const [state] = STATE[a.status], [robot] = ROBOT[a.algos]
   const wait = [p.days ? `${p.days} ${tr(p.days > 1 ? 'jours' : 'jour')}` : '', p.winning_days ? `${p.winning_days} ${tr('jours gagnants')}${p.day_profit ? ` ${tr('de')} ${money(p.day_profit)}` : ''}` : '', p.traded_days ? `${p.traded_days} ${tr('jours tradés')}` : ''].filter(Boolean).join(', ')
+  const show = (v: number) => pct(v, 1).replace('.0%', '%'), at = (v: number) => a.size ? <small>{money(a.size * (1 + v), a.currency)}</small> : null
   const parts: [string, Line[]][] = [
-    ['Règles à respecter', [['La perte max est', known('drawdown', a.drawdown ? tr(DRAW[a.drawdown]).toLowerCase() : '–')], ...(a.daily_loss && !a.daily_ends_account ? [['La perte du jour', tr('met le compte en pause')] as Line] : []), ...(a.min_days ? [['Jours de trading minimum', String(a.min_days)] as Line] : []), ...(a.max_days ? [['Durée maximum', `${a.max_days} ${tr('jours')}`] as Line] : []),
+    ['Objectif et pertes', [...a.targets.map((t, i): Line => [a.targets.length > 1 ? `${tr('Objectif phase')} ${i + 1}` : 'Objectif', <>{t != null && at(t)}{known('target', t == null ? '–' : `+${show(t)}`)}</>]), ['Perte du jour', <>{a.daily_loss ? at(-a.daily_loss) : null}{known('daily_loss', a.daily_loss ? `-${show(a.daily_loss)}` : tr('sans limite'))}</>], ['Perte max', <>{a.max_loss ? at(-a.max_loss) : null}{known('max_loss', a.max_loss ? `-${show(a.max_loss)}` : '–')}</>]]],
+    ['Règles à respecter', [['Robots', robot], ['La perte max est', known('drawdown', a.drawdown ? tr(DRAW[a.drawdown]).toLowerCase() : '–')], ...(a.daily_loss && !a.daily_ends_account ? [['La perte du jour', tr('met le compte en pause')] as Line] : []), ...(a.min_days ? [['Jours de trading minimum', String(a.min_days)] as Line] : []), ...(a.max_days ? [['Durée maximum', `${a.max_days} ${tr('jours')}`] as Line] : []),
       ...(a.consistency || a.check.includes('consistency') ? [['Part du gain faite en un jour', known('consistency', a.consistency ? `${pct(a.consistency, 0)} ${tr('au plus')}` : '–')] as Line] : []), ...(a.contracts ? [['Contrats au plus', num(a.contracts, 0)] as Line] : [])]],
     ['Retraits', [['Ta part des gains', known('share', pct(a.share, 0))], ['Premier retrait', known('payout', wait ? `${tr('après')} ${wait}` : tr('sans délai'))], ...(p.minimum ? [['Montant minimum', money(p.minimum)] as Line] : []), ...(p.cap ? [['Montant maximum', money(p.cap)] as Line] : []), ...(p.buffer ? [['Marge à garder', money(p.buffer)] as Line] : [])]],
     ['Coût', [['Prix', known('price', `${money(a.price, a.currency)}${a.monthly && a.price ? ` ${tr('par mois')}` : ''}`)], ...(a.activation ? [['Activation', money(a.activation, a.currency)] as Line] : []), ['Remboursé au premier retrait', a.refunded ? 'oui' : 'non']]]]
   const free = [!a.max_days && 'durée', !a.consistency && !a.check.includes('consistency') && 'part du gain en un jour', !p.cap && !a.check.includes('payout') && 'montant des retraits'].filter(Boolean) as string[]
-  const [state] = STATE[a.status], [robot] = ROBOT[a.algos]
-  return <Tile name="Le compte" area="ac" note={KINDS[a.kind]}>
+  return <Tile name="Le compte" area="ac" note={own ? 'Règles modifiées par toi' : state}>
     <div className="firm-name"><b>{a.firm}</b><strong>{money(a.size, a.currency)}</strong><span>{a.program}</span></div>
-    <dl className="lines firm-facts"><div><dt>Règles</dt><dd>{own ? 'Modifiées par toi' : state}</dd></div><div><dt>Robots</dt><dd>{robot}</dd></div></dl>
-    {open && rules ? <Edit rules={rules} set={edit} /> : <div className="firm"><Limits a={a} known={known} />
+    {open && rules ? <Edit rules={rules} set={edit} /> : <div className="firm">
       {parts.map(([h, l]) => <section key={h}><h3 className="bandlet">{h}</h3><dl className="lines">{l.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl></section>)}
       {free.length > 0 && <p className="muted">{`${tr('Sans limite')} (${free.map(x => tr(x)).join(', ')})`}</p>}</div>}
     <div className="finish pad-x">{open ? <><button className="primary" onClick={() => setOpen(false)}>Terminé</button><button onClick={() => { edit(undefined); setOpen(false) }}>Règles de la firme</button></> : <button onClick={start}>{rules ? 'Modifier les règles' : 'Compléter les règles'}</button>}</div>
@@ -139,7 +133,7 @@ function Make({ c, a, rules, chooser, tabs, left, show }: Part & { show: (x: Row
 }
 
 type Life = { state: number; equity: number[] }
-type Chal = { part: PartOf; by_part: Partial<Record<PartOf, { pass: number; days: number } | null>>; pass: number; error: number; daily_loss: number; total_loss: number; timeout: number; median_days: number | null; days_of_history: number; paths: number; phases: number[]; luck: number | null; paid: number; first_payout: number | null; cost: number; expected: number; limit: number; sample: Life[]; by_scale: { scale: number; pass: number; daily_loss: number; total_loss: number; paid: number; expected: number }[] }
+type Chal = { team?: Info; part: PartOf; by_part: Partial<Record<PartOf, { pass: number; days: number } | null>>; pass: number; error: number; daily_loss: number; total_loss: number; timeout: number; median_days: number | null; days_of_history: number; paths: number; phases: number[]; luck: number | null; paid: number; first_payout: number | null; cost: number; expected: number; limit: number; sample: Life[]; by_scale: { scale: number; pass: number; daily_loss: number; total_loss: number; paid: number; expected: number }[] }
 
 /** The market and the strategy of the terminal, changed from here too. */
 function Subject({ c }: { c: Ctx }) {
@@ -155,19 +149,20 @@ function Waffle({ parts }: { parts: Fate[] }) {
 }
 const PARTS: [PartOf, string][] = [['past', 'Appris'], ['unseen', 'Jamais vu'], ['all', 'Les deux']]
 function One({ c, a, rules, chooser, tabs, left, part, setPart, turn }: Part & { turn: number; part: PartOf; setPart: (p: PartOf) => void }) {
-  const [out, setOut] = useState<{ r: Chal; rules: RulesOf; size: number; currency: string; key: string }>(), [busy, setBusy] = useState(false), asked = question(c), [openFor, setOpenFor] = useState(''), same = asked?.key ?? '', reveal = !!asked?.body.reveal || openFor === same, played: PartOf = !c.unseen ? 'all' : reveal ? part : 'past', key = JSON.stringify([same, rules, played])
-  const fit = useFit(c.dataset ? [c.dataset] : [], a.id)
-  const go = () => { if (!c.spec || !rules) return; setBusy(true); api<Chal>('/challenge', { ...asked!.body, reveal: reveal || !c.unseen, rules, part: played }).then(r => setOut({ r, rules, size: a.size ?? 0, currency: a.currency, key })).catch(c.fail).finally(() => setBusy(false)) }
-  const first = useRef(''), stamp = played + reveal + turn; useEffect(() => { if (first.current !== stamp && c.spec && c.dataset && rules) { first.current = stamp; go() } }, [c.spec, c.dataset, rules, stamp])
+  const [out, setOut] = useState<{ r: Chal; rules: RulesOf; size: number; currency: string; key: string; team: boolean }>(), [busy, setBusy] = useState(false), it = subject(c), team = !!it?.team, unseen = it?.unseen ?? c.unseen, [openFor, setOpenFor] = useState(''), same = it?.key ?? '', reveal = !!it?.body.reveal || openFor === same, played: PartOf = !unseen ? 'all' : reveal ? part : 'past', key = JSON.stringify([same, rules, played])
+  const fit = useFit(it?.datasets ?? [], a.id), ask = useRef(0), [bad, setBad] = useState('')
+  // Only the last question may fill the screen: a slow portfolio never lands on the strategy, nor the other way round.
+  const go = () => { if (!it || !rules) return; const n = ++ask.current; setBusy(true); setBad(''); api<Chal>(team ? '/challenge/team' : '/challenge', { ...(team ? it.body : question(c)!.body), reveal: reveal || !unseen, rules, part: played }).then(r => n === ask.current && setOut({ r, rules, size: a.size ?? 0, currency: a.currency, key, team })).catch(e => { if (n !== ask.current) return; if (team) { setOut(undefined); setBad((e as Error).message) } else c.fail(e) }).finally(() => n === ask.current && setBusy(false)) }
+  const first = useRef(''), stamp = played + reveal + turn + (team ? same : ''); useEffect(() => { if (first.current !== stamp && it && rules) { first.current = stamp; go() } }, [same, rules, stamp])
   const sizes = out?.r.by_scale.map(x => x.scale === 1 ? { ...x, pass: out.r.pass, daily_loss: out.r.daily_loss, total_loss: out.r.total_loss, paid: out.r.paid, expected: out.r.expected } : x) ?? []
-  const r = out?.r, cash = (v: number | null | undefined) => v == null ? '–' : out?.size ? money(v * out.size, out.currency) : pct(v, 2)
+  const r = out?.team === team ? out.r : undefined, cash = (v: number | null | undefined) => v == null ? '–' : out?.size ? money(v * out.size, out.currency) : pct(v, 2)
   const parts0: Fate[] = r ? [['Réussite', r.pass, '--up'], ['Perte du jour', r.daily_loss, '--down'], ['Perte totale', r.total_loss, '--warn'], ['Temps écoulé', r.timeout, '--bench']] : [], parts = parts0.filter(p => p[1] > 0)
-  return <><div className="sx-ribbon">{chooser}<Subject c={c} /><button className="primary big-go" disabled={busy || !c.spec || !rules} onClick={go}>{busy ? 'Simulation…' : 'Simuler'}</button></div>{tabs}
-    <div className="sx-page p-prop">{left}<div className="work"><Fit c={c} fit={fit} take={() => {}} />{!c.spec && !r ? <Choose c={c} /> : !r ? <Empty>{busy ? 'Simulation du challenge…' : 'Lance la simulation. Il faut une stratégie avec au moins 30 jours de prix.'}</Empty> : <>
-      <div className="work-bar"><b>{c.spec?.name}</b><span>{title(c.dataset)}</span><Old when={out.key !== key && !busy} /><div className="chips parts"><span>Jours rejoués</span>{(c.unseen ? PARTS : PARTS.slice(2)).map(([k, l]) => { const shut = !reveal && k !== 'past' && c.unseen > 0; return <button key={k} aria-pressed={played === k} disabled={!shut && !r.by_part[k]} title={shut ? tr('Ouvre la période jamais vue. À faire une seule fois, quand la stratégie est définitive.') : undefined} onClick={() => { setPart(k); if (shut) { setOpenFor(same); looked({ dataset: c.dataset, unseen: c.unseen }) } }}>{c.unseen ? l : "Tout l'historique"} <b>{shut ? 'fermé' : pct(r.by_part[k]?.pass, 0)}</b></button> })}</div></div>
-      <div className="sx-page p-sim">
+  return <><div className="sx-ribbon">{chooser}<Source c={c} />{!team && <Subject c={c} />}<button className="primary big-go" disabled={busy || !it || !rules} onClick={go}>{busy ? 'Simulation…' : 'Simuler'}</button></div>{tabs}
+    <div className="sx-page p-prop">{left}<div className="work"><Fit c={c} fit={fit} take={() => {}} />{!it && !r ? <Choose c={c} /> : !r || !out ? <Empty>{busy ? 'Simulation du challenge…' : bad ? <><span className="down">{bad}</span><button onClick={() => c.go('folio')}>Modifier le portefeuille</button></> : 'Lance la simulation. Il faut une stratégie avec au moins 30 jours de prix.'}</Empty> : <>
+      <div className="work-bar"><b>{it?.name}</b><span>{it?.where}</span><Old when={out.key !== key && !busy} /><div className="chips parts"><span>Jours rejoués</span>{(unseen ? PARTS : PARTS.slice(2)).map(([k, l]) => { const shut = !reveal && k !== 'past' && unseen > 0; return <button key={k} aria-pressed={played === k} disabled={!shut && !r.by_part[k]} title={shut ? tr('Ouvre la période jamais vue. À faire une seule fois, quand la stratégie est définitive.') : undefined} onClick={() => { setPart(k); if (shut) { setOpenFor(same); it?.look() } }}>{unseen ? l : "Tout l'historique"} <b>{shut ? 'fermé' : pct(r.by_part[k]?.pass, 0)}</b></button> })}</div></div>
+      <div className={'sx-page p-sim' + (r.team ? ' team' : '')}>
       <Strip list={[[out.rules.targets.length ? 'Challenge réussi' : 'Premier retrait obtenu', `${pct(r.pass)} ±${pct(r.error)}`], ['À pile ou face, sans frais', pct(r.luck, 0)], ['Jours pour y arriver, médiane', r.median_days == null ? '–' : num(r.median_days, 0)], ['Arrive au premier retrait', pct(r.paid)], ['Premier retrait moyen', cash(r.first_payout)], ['Coût moyen', cash(r.cost)], ['Gain moyen par compte', cash(r.expected), r.expected]]} />
-      <Tile name="Comptes simulés" area="fa" note={`${r.sample.length} ${tr('premiers comptes, jour par jour')}`}><Accounts paths={r.sample} rules={out.rules} /></Tile>
+      <Tile name="Comptes simulés" area="fa" note={`${r.sample.length} ${tr('premiers comptes, jour par jour')}`}><Accounts paths={r.sample} rules={out.rules} /></Tile>{r.team && <Members t={r.team} pass={r.by_part.past?.pass ?? r.pass} />}
       <Sizes rows={sizes} cash={cash} />
       <Tile name="Sur 100 comptes comme celui-ci" area="no" cls="pad"><div className="fate"><Waffle parts={parts} /><div><ul className="keys">{parts.map(([k, v, col]) => <li key={k}><i style={{ background: `var(${col})` }} /><span>{k}</span> <b>{pct(v)}</b></li>)}</ul>
         <div className="funnel">{[[tr('Départ'), 1] as const, ...r.phases.map((v, i) => [r.phases.length > 1 ? `${tr('Phase')} ${i + 1} ${tr('réussie')}` : tr('Challenge réussi'), v] as const), [tr('Premier retrait'), r.paid] as const].map(([l, v]) => <div key={l}><span>{l}</span><div><i style={{ width: `${Math.max(.5, v * 100)}%` }} /></div><b>{num(v * 100, v < .1 && v > 0 ? 1 : 0)}</b></div>)}</div></div></div>

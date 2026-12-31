@@ -1,4 +1,5 @@
 import { EN, RULES } from './en'
+import { READS } from './en-team'
 
 export type Lang = 'fr' | 'en'
 const saved = localStorage.getItem('lang')
@@ -32,6 +33,7 @@ export function english(s: string): string {
   if (!core) return s
   let out = EN[core]
   if (out === undefined) { const r = RULES.find(([a]) => a.test(core)); if (r) out = core.replace(r[0], r[1]) }
+  if (out === undefined) { const k = Object.keys(READS).find(k => core.startsWith(k + ' ')); if (k) out = `${READS[k]} ${english(core.slice(k.length + 1))}` }
   if (out === undefined) { if (/[a-zà-ÿ]{3}/i.test(core)) missing.add(core); return s }
   return s.replace(core, () => out!)
 }

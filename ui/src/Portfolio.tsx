@@ -9,6 +9,7 @@ import { useFeeds } from './Feeds'
 import { Keys } from './Macro'
 import { Heat, Lines, Plot, date } from './Plots'
 import { Drop } from './Variants'
+import { FEWEST } from './Team'
 
 export type Item = { dataset: string; spec: Spec }
 type Stats = { return: number; sharpe: number; max_drawdown: number; volatility: number }
@@ -35,7 +36,8 @@ export function Portfolio(c: Ctx) {
   return <div className="sx-inst">{tabs}<div className="sx-ribbon"><Group name="Ajouter"><div className="lab">Marché<Place s={{ dataset: c.dataset, datasets: c.datasets, setDataset: c.openDataset }} /></div><label>Stratégie<Choice s={{ spec: c.spec, setSpec: c.setSpec, mine, lib }} /></label><button disabled={!c.spec} onClick={() => c.setBasket([...c.basket, { dataset: c.dataset, spec: c.spec! }])}>Ajouter</button></Group>
       <Group name="Tirage au hasard"><Field label="Nombre" value={n} min={2} max={30} set={v => setN(Math.round(v))} /><button disabled={!lib.length || !c.dataset} onClick={sample}>Tirer au hasard</button></Group>
       <Group name="Répartition"><label>Méthode<select value={method} onChange={e => setMethod(e.target.value)}>{Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></Group>
-      {c.basket.length > 0 && <button onClick={() => c.setBasket([])}>Vider</button>}</div>
+      {c.basket.length > 0 && <button onClick={() => c.setBasket([])}>Vider</button>}
+      <button className="primary big-go" disabled={c.basket.length < FEWEST} title={c.basket.length < FEWEST ? 'Il faut au moins 5 stratégies.' : "Écarte les stratégies qui se copient, partage le risque, puis ouvre le simulateur. La stratégie affichée en haut ne change pas."} onClick={() => { c.setTeam({ on: true, method }); c.go('prop') }}>Tester en prop firm</button></div>
     {c.basket.length < 2 ? <Empty>Il faut au moins deux stratégies. Ajoute celles que tu testes ou tire-en au hasard.</Empty> : why ? <section className="sx-tile lone"><header><h2>Portefeuille non calculé</h2></header><div className="pad"><p className="down">{why}</p><table><thead><tr><th>Stratégie</th><th>Marché</th><th /></tr></thead><tbody>{c.basket.map((x, i) => <tr key={i}><td>{x.spec.name}</td><td className="muted">{title(x.dataset)}</td><td className="n"><Drop name={x.spec.name} run={() => c.setBasket(c.basket.filter((_, k) => k !== i))} /></td></tr>)}</tbody></table></div></section> : !r || !lines ? <Empty>Calcul du portefeuille…</Empty> : <div className="sx-page p-folio">
       <Strip list={([['Rendement', 'return', pct], ['Sharpe', 'sharpe', num], ['Drawdown max', 'max_drawdown', pct], ['Volatilité', 'volatility', pct]] as const).flatMap(([l, k, f]) => [[`${tr(l)}, ${tr('appris')}`, f(r.train[k])], [`${tr(l)}, ${tr('jamais vu')}`, r.test ? f(r.test[k]) : tr('fermé'), r.test && (k === 'return' || k === 'sharpe') ? r.test[k] : null]] as [string, string, (number | null)?][])} />
       <Tile name="Ensemble contre chacune" area="li" note={r.test ? `${r.days} ${tr('jours. Zone teintée : jamais vue par la répartition.')}` : <button className="link" onClick={() => { setOpen(about); for (const d of new Set(c.basket.map(x => x.dataset))) looked({ dataset: d, unseen }) }}>Ouvrir la période jamais vue</button>}><Lines label="Portefeuille et stratégies" rows={lines.rows} at={lines.at} base={1} split={r.test ? r.split : undefined} max={0} say={v => num(v)} /><Keys list={[['var(--series)', 'Portefeuille'], ['var(--bench)', 'Chaque stratégie']]} /></Tile>

@@ -42,11 +42,13 @@ from . import (
     paper,
     portfolio,
     prop,
+    prop_plan,
     report,
     research,
     robust,
     sheets,
     stance,
+    team,
     trades,
     update,
 )
@@ -834,11 +836,23 @@ class Portfolio(BaseModel):
     reveal: bool = False
 
 
+def share_days(items: list[Item], caches: list[Cache], when: pd.Timestamp, least: int):
+    """Refuses with the names of the two markets in the way: the one that starts last, and the one whose days kept aside come first."""
+    first = [c.df["timestamp"].iloc[0] for c in caches]
+    if (when - max(first)).days >= least:
+        return
+    young, old = items[int(np.argmax(first))].dataset, items[int(np.argmin(first))].dataset
+    say = lambda name: name.split("_", 1)[-1].rsplit("_", 1)[0]  # noqa: E731
+    raise ValueError(f"Trop peu de jours en commun. {say(young)} commence le {max(first):%d/%m/%Y}, la période jamais vue commence le {when:%d/%m/%Y} à cause de {say(old)}. "
+                     f"Charge plus d'historique pour {say(young)}, ou retire l'un des deux marchés.")
+
+
 @app.post("/api/portfolio")
 def do_portfolio(q: Portfolio):
     caches = [cache_for(i.dataset, i.spec) for i in q.items]
     results = [run(i.spec, c, **q.money.split(i.dataset)) for i, c in zip(q.items, caches, strict=True)]
     seal = min(c.df["timestamp"].iloc[len(c.df) - max(1, int(len(c.df) * q.unseen))] for c in caches)  # the first bar any of these screens keeps aside
+    share_days(q.items, caches, seal, 30)
     return Reply(portfolio.combine(results, [str(i.spec.get("name", "?")) for i in q.items], q.method, 1 - q.unseen, q.reveal, seal))
 
 
@@ -912,27 +926,91 @@ def prop_accounts():
     return Reply({"checked_on": book["checked_on"], "limit": prop.LIMIT, "accounts": [{**a, "rules": asdict(r) if (r := prop.rules_of(a)) else None} for a in book["accounts"]]})
 
 
+def replayed(at, scale: float, part: str, opened: bool, rules: prop.Rules) -> dict:
+    """`at(size, opened)` is the backtest at a size, up to the days kept aside or beyond. These are not even played before they are opened."""
+    sizes = {*(float(s) for s in prop.SCALES), float(scale)}
+    runs = {s: prop.daily(at(s, False)) for s in sizes}
+    past, calendar = runs[scale]
+    days = {"past": past}
+    if opened:
+        full = {s: prop.daily(at(s, True)) for s in sizes}
+        days["all"] = full[scale][0]
+        days["unseen"] = prop.Days(*(x[len(past.ret):] for x in days["all"]))
+    part = part if part in days else "past"
+    by_part = {k: prop.challenge((d, calendar), rules) if len(d.ret) >= 30 else None for k, d in days.items()}
+    if by_part[part] is None:
+        raise ValueError("at least 30 days of history are needed")
+    sized = {float(s): (runs if part == "past" else full)[float(s)] for s in prop.SCALES}
+    if part == "unseen":
+        sized = {s: (prop.Days(*(x[len(past.ret):] for x in d)), c) for s, (d, c) in sized.items()}
+    return {**by_part[part], "part": part, "opened": "all" in days, "by_part": {k: v and {"pass": v["pass"], "days": v["days_of_history"]} for k, v in by_part.items()},
+            "by_scale": prop.sizes(sized, rules)}
+
+
 @app.post("/api/challenge")
 def do_challenge(q: PropTest):
     rules = q.rules.rules()
     prices = market_library.used(q.dataset, q.account, rules, q.instrument)
     shut, wide = q.model_copy(update={"reveal": False}), q.model_copy(update={"reveal": True})
-    runs = by_size(shut, {*prop.SCALES, q.scale})
-    past, calendar = prop.daily(runs[q.scale])
-    days = {"past": past}
-    if q.reveal or not q.unseen:  # the days kept aside are not even played before that
-        full = by_size(wide, {*prop.SCALES, q.scale})
-        days["all"] = prop.daily(full[q.scale])[0]
-        days["unseen"] = prop.Days(*(x[len(past.ret):] for x in days["all"]))
-    part = q.part if q.part in days else "past"
-    by_part = {k: prop.challenge((d, calendar), rules) if len(d.ret) >= 30 else None for k, d in days.items()}
-    if by_part[part] is None:
-        raise ValueError("at least 30 days of history are needed")
-    sized = {float(s): prop.daily((runs if part == "past" else full)[s]) for s in prop.SCALES}
-    if part == "unseen":
-        sized = {s: (prop.Days(*(x[len(past.ret):] for x in d)), c) for s, (d, c) in sized.items()}
-    return Reply({**by_part[part], "part": part, "opened": "all" in days, "by_part": {k: v and {"pass": v["pass"], "days": v["days_of_history"]} for k, v in by_part.items()},
-                  "by_scale": prop.sizes(sized, rules), **prices})
+    return Reply({**replayed(lambda s, opened: by_size(wide if opened else shut, [s])[s], q.scale, q.part, q.reveal or not q.unseen, rules), **prices})
+
+
+class Team(BaseModel):
+    """One strategy or several, each on its own market, under the rules of one prop account."""
+    items: list[Item] = Field(min_length=1, max_length=30)
+    method: str = "risk_parity"
+    money: Money = Money()
+    unseen: float = Field(0.3, ge=0, le=0.6)
+    reveal: bool = False
+    start: date | None = None  # read for one strategy alone, as on the Backtest screen
+    end: date | None = None
+    rules: Rules = Rules()
+    account: str | None = Field(None, max_length=120)
+    instrument: Literal["future"] | None = None
+
+    def seats(self) -> list[team.Seat]:
+        """Each strategy with the costs of its own market. All of them stop at the first bar any market keeps aside."""
+        caches = [cache_for(i.dataset, validate(i.spec)) for i in self.items]
+        if len(caches) == 1:
+            a, _, seal, last = report.split_at(caches[0], *(d.isoformat() if d else None for d in (self.start, self.end)), self.unseen, False)
+            spans = [(a, seal, last)]
+        elif self.unseen:
+            when = min(c.df["timestamp"].iloc[len(c.df) - max(1, int(len(c.df) * self.unseen))] for c in caches)
+            share_days(self.items, caches, when, 60)
+            spans = [(0, int(c.df["timestamp"].searchsorted(when)), len(c.df)) for c in caches]
+        else:
+            spans = [(0, len(c.df), len(c.df)) for c in caches]
+        if min(seal - a for a, seal, _ in spans) < 3:
+            raise ValueError("Ces stratégies n'ont pas assez de jours en commun. Prends des marchés dont les prix couvrent la même période.")
+        return [team.Seat(str(i.spec.get("name", "?")), i.dataset, i.spec, c, *self.money.split(i.dataset).values(), *span) for i, c, span in zip(self.items, caches, spans, strict=True)]
+
+    def mix(self) -> tuple[team.Mix, dict | None]:
+        if len(self.items) == 1:
+            return team.alone(self.seats()[0]), None
+        if len(self.items) < team.FEWEST:
+            raise ValueError(f"Il faut au moins {team.FEWEST} stratégies dans le portefeuille.")
+        return team.build(self.seats(), self.method)
+
+    def prices(self) -> dict:
+        return market_library.used(list(dict.fromkeys(i.dataset for i in self.items)), self.account, self.rules.rules(), self.instrument)
+
+
+class TeamTest(Team):
+    scale: float = Field(1, gt=0, le=20)
+    part: Literal["all", "past", "unseen"] = "all"
+
+
+@app.post("/api/challenge/team")
+def do_team_challenge(q: TeamTest):
+    rules, prices = q.rules.rules(), q.prices()
+    mix, info = q.mix()
+    out = replayed(mix.result, q.scale, q.part, q.reveal or not q.unseen, rules)
+    if info:  # each one alone, on the learned days, with the size the account would give it
+        for x, s in zip(info["kept"], mix.seats, strict=True):
+            days, calendar = prop.daily(s.result())
+            x["pass"] = float(prop.rates(days, rules, [1.0], 2000, calendar=calendar)[0]) if len(days.ret) >= 30 else None
+            x["risk"], x["allocation"] = s.account.risk * x["size"], s.account.allocation * x["size"]
+    return Reply({**out, "team": info, **prices})
 
 
 # ---------------------------------------------------------------- long jobs
@@ -1078,6 +1156,30 @@ def job_firms(q: Period):
     prices = market_library.used(q.dataset, None, None, q.instrument)
     suits = {k: {x: v for x, v in market_library.judge([q.dataset], k).items() if x != "proposals"} for k in ("futures", "cfd", "crypto")}
     return submit("firms", len(prop.catalogue()["accounts"]), lambda tick: {"rows": prop.compare(result, tell=tick), "suits": suits, **prices})
+
+
+class PlanJob(Team):
+    goal: Literal["pass", "fast", "money"] = "pass"
+    rivals: bool = True
+
+
+@app.post("/api/jobs/prop-plan")
+def job_plan(q: PlanJob):
+    """Tunes the account for one strategy or for the portfolio. See `prop_plan`."""
+    rules, prices = q.rules.rules(), q.prices()
+    mix, info = q.mix()
+    book = prop.catalogue()["accounts"]
+    here = next((a for a in book if a["id"] == q.account), None)
+    others: dict[str, dict] = {}
+    if q.rivals and here:  # one account per programme, the closest in size
+        for a in sorted(book, key=lambda a: abs((a["size"] or 0) - (here["size"] or 0))):
+            if a["kind"] == here["kind"] and prop.rules_of(a) and bool(a["targets"]) == bool(rules.targets):
+                others.setdefault(a["firm"] + a["program"], a)
+    rivals = {a["id"]: prop.rules_of(a) for a in others.values()}
+
+    def work(tick):
+        return {**prop_plan.search(mix, rules, q.goal, q.reveal or not q.unseen, rivals, tick), "team": info, **prices}
+    return submit("prop-plan", prop_plan.steps(mix), work)
 
 
 class Optim(Test):

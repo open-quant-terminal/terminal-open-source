@@ -5,11 +5,12 @@ import { LAB } from './en-lab'
 import { DESK } from './en-desk'
 import { DESK2 } from './en-desk2'
 import { TILES } from './en-tiles'
+import { READS, TEAM, TEAM_RULES } from './en-team'
 import { MACRO } from './en-macro'
 import { FLOW } from './en-flow'
 /** French text shown in the interface → English. */
 export const EN: Record<string, string> = {
-  ...FLOW, ...SERVER, ...LIVE, ...LAB, ...DESK, ...DESK2, ...STUDY, ...TILES, ...MACRO,
+  ...READS, ...TEAM, ...FLOW, ...SERVER, ...LIVE, ...LAB, ...DESK, ...DESK2, ...STUDY, ...TILES, ...MACRO,
   "famille hors de ton abonnement": "family not in your plan",
   "prix dès": "since",
   "marché": "market",
@@ -1605,6 +1606,7 @@ export const EN: Record<string, string> = {
 /** Texts with values inside. */
 export const RULES: [RegExp, string][] = [
   [/^(\d+) réglages? modifiés?$/, '$1 changed'],
+  ...TEAM_RULES,
   ...SERVER_RULES,
   [/^Jamais présent sur tes (.+) bougies\.$/, 'Never present on your $1 bars.'],
   [/^Présent une seule fois sur tes (.+) bougies\. La voici\.$/, 'Present only once on your $1 bars. Here it is.'],

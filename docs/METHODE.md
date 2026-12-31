@@ -58,3 +58,16 @@ Chaque fiche refait ces contrôles sur tes propres données :
 - ce qui est dessiné sur les bougies doit être à l'échelle du prix.
 
 Deux formules d'accord prouvent que le calcul suit sa définition. Elles ne prouvent ni que l'indicateur fait gagner, ni que cette définition est la seule : quand un auteur a plusieurs versions, ou que la nôtre est simplifiée, la fiche le dit.
+
+## Un portefeuille sur un compte de prop firm
+
+- Chaque stratégie est jouée sur son marché, avec les frais de ce marché. Les comptes sont additionnés bougie par bougie : deux creux ne s'ajoutent que s'ils tombent au même moment.
+- Deux stratégies corrélées à plus de 0.7 font le même pari. Une seule reste.
+- Les corrélations et les parts sont calculées sur les jours appris seulement. La période jamais vue de tous les marchés commence au premier jour gardé de côté par l'un d'eux. Un marché récent mélangé à un marché très long peut donc laisser trop peu de jours, et le terminal le dit.
+
+## L'optimisation du compte
+
+- Les jours appris sont coupés en deux. Un réglage est choisi sur le début, puis comparé à l'ancien sur la suite, avec les mêmes tirages. Il est gardé seulement si l'écart dépasse ce que le hasard donne.
+- Les frais, les nuits et le prix du compte sont comptés.
+- Après un retrait, la limite de perte suiveuse est placée au plus dur. Le vrai règlement de la firme peut être plus souple.
+- Limites : les jours futurs peuvent ne pas ressembler aux jours rejoués, et un challenge payé reste un pari.

@@ -4,7 +4,7 @@ import { cash, day, num, pct, type Indicator, type Spec, type Test } from './api
 import { newKey, type Ctx } from './App'
 import { COLORS, PriceChart, type Layer } from './Chart'
 import { ink } from './design'
-import { LockNote, Desk, Empty, Rules, Strip, Tile, asset, behind, tone } from './Kit'
+import { LockNote, Desk, Empty, Strip, Tile, asset, behind, tone } from './Kit'
 import { find } from './find'
 import { tr } from './lang'
 import { Bars, Lines, date } from './Plots'
@@ -51,16 +51,13 @@ function Indicators({ volume, catalog, layers, setLayers, open }: { volume: bool
 
 const REASON: Record<string, string> = { signal: 'signal', stop: 'stop', target: 'objectif', end: 'fin des données' }
 function Report({ c, spec, test }: { c: Ctx; spec: Spec; test?: Test }) {
-  const [tab, setTab] = useState<'equity' | 'trades' | 'rules'>('equity'), m = test?.metrics
+  const m = test?.metrics
   const curve = useMemo(() => test && { rows: [{ name: 'Capital', values: test.equity, color: ink('--series'), width: 1.8 }], at: test.time.map(date) }, [test])
   return <section className="sx-tile" style={{ gridArea: 'lo' }}>
-    <div className="sx-tabs" role="tablist">{([['equity', "Vue d'ensemble"], ['trades', 'Trades'], ['rules', 'Règles']] as const).map(([k, l]) => <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}>{l}</button>)}
-      <button className="act right" onClick={() => c.go('backtest')}>Backtest complet</button><button className="act" onClick={() => c.go('intro')}>Trade par trade</button><button className="act" onClick={() => { c.setBasket([...c.basket, { dataset: c.dataset, spec }]); c.go('folio') }}>Ajouter au portefeuille</button></div>
+    <header className="report-head"><h2>Backtest</h2><button className="act" onClick={() => c.go('backtest')}>Backtest complet</button><button className="act" onClick={() => c.go('intro')}>Trade par trade</button><button className="act" onClick={() => { c.setBasket([...c.basket, { dataset: c.dataset, spec }]); c.go('folio') }}>Ajouter au portefeuille</button></header>
     {!test || !m || !curve ? <Empty>Calcul du backtest…</Empty> : <>
       <Strip list={[['Rendement', pct(m.total_return), m.total_return], ['Par an', pct(m.cagr), m.cagr], ['Sharpe', num(m.sharpe)], ['Drawdown max', pct(m.max_drawdown)], ['Facteur de profit', num(m.profit_factor)], ['Gagnants', pct(m.win_rate)], ['Trades', String(m.trades)], ['Exposition', pct(m.exposure, 0)]]} />
-      <div className="st-in">{tab === 'equity' ? <div className="glance"><section><h3 className="bandlet">Capital</h3><Lines label="Capital" rows={curve.rows} at={curve.at} base={c.money.cash} say={v => cash(v, c.money.currency)} area /></section>
+      <div className="st-in"><div className="glance"><section><h3 className="bandlet">Capital</h3><Lines label="Capital" rows={curve.rows} at={curve.at} base={c.money.cash} say={v => cash(v, c.money.currency)} area /></section>
           <section><h3 className="bandlet">{test.trades.length > 60 ? 'Les 60 derniers trades' : 'Résultat de chaque trade'}</h3>{test.trades.length ? <Bars label="Résultat des trades" v={test.trades.slice(-60).map(t => t.pnl)} names={test.trades.slice(-60).map(t => t.exit_time.slice(0, 10))} every={99} say={v => cash(v, c.money.currency)} /> : <Empty>Aucun trade.</Empty>}</section>
-          <section><h3 className="bandlet">Derniers trades</h3><table className="last"><tbody>{test.trades.slice(-12).reverse().map((t, i) => <tr key={i}><td className={t.side > 0 ? 'up' : 'down'}>{t.side > 0 ? 'Achat' : 'Vente'}</td><td>{day(t.exit_time).slice(5)}</td><td className="muted">{REASON[t.reason]}</td><td className={'n ' + tone(t.pnl)}><b>{cash(t.pnl, c.money.currency, 2)}</b></td></tr>)}</tbody></table></section></div> : tab === 'rules' ? <Rules spec={spec} />
-        : <table><thead><tr><th>Entrée</th><th>Sortie</th><th>Sens</th><th className="n">Prix entrée</th><th className="n">Prix sortie</th><th className="n">Résultat</th><th>Cause</th></tr></thead>
-          <tbody>{test.trades.slice(-300).reverse().map((t, i) => <tr key={i}><td>{day(t.entry_time)}</td><td>{day(t.exit_time)}</td><td>{t.side > 0 ? 'Achat' : 'Vente'}</td><td className="n">{num(t.entry, 4)}</td><td className="n">{num(t.exit, 4)}</td><td className={'n ' + tone(t.pnl)}>{cash(t.pnl, c.money.currency, 2)}</td><td>{REASON[t.reason]}</td></tr>)}</tbody></table>}</div></>}</section>
+          <section><h3 className="bandlet">Derniers trades</h3><table className="last"><tbody>{test.trades.slice(-12).reverse().map((t, i) => <tr key={i}><td className={t.side > 0 ? 'up' : 'down'}>{t.side > 0 ? 'Achat' : 'Vente'}</td><td>{day(t.exit_time).slice(5)}</td><td className="muted">{REASON[t.reason]}</td><td className={'n ' + tone(t.pnl)}><b>{cash(t.pnl, c.money.currency, 2)}</b></td></tr>)}</tbody></table></section></div></div></>}</section>
 }

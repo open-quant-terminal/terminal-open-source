@@ -1,3 +1,4 @@
+import type { TeamOf } from './Team'
 import { Update } from './Update'
 import { Activity, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Guard } from './Guard'
@@ -41,7 +42,7 @@ export type Ctx = {
   dataset: string; datasets: string[]; openDataset: (n: string) => void; reload: (open?: string) => Promise<void>
   spec?: Spec; setSpec: (s?: Spec) => void; money: Money; setMoney: (m: Money) => void
   engines: Record<string, string>; timeframes: string[]; go: (v: View) => void; fail: (e: unknown) => void; bars?: Bars
-  catalog: Indicator[]; sheet: string; openSheet: (name: string) => void; basket: Item[]; setBasket: (b: Item[]) => void; test?: Test; tick?: Tick; feed?: { ms?: number; late?: number; error?: string }; launch: number; unseen: number; setUnseen: (v: number) => void; refresh: () => void
+  catalog: Indicator[]; sheet: string; openSheet: (name: string) => void; basket: Item[]; setBasket: (b: Item[]) => void; team?: TeamOf; setTeam: (t: TeamOf) => void; test?: Test; tick?: Tick; feed?: { ms?: number; late?: number; error?: string }; launch: number; unseen: number; setUnseen: (v: number) => void; refresh: () => void
   /** Keep a strategy, or the one on screen. */ save: (s?: Spec) => void; /** Open its rules in the builder. */ edit: (s: Spec) => void; draft?: { spec: Spec; n: number }
 }
 /** Every screen, by family, in the order of the toolbar. */
@@ -76,6 +77,7 @@ export function App() {
   const [sheet, openSheet] = useState(''), [find, setFind] = useState(false), [launch, setLaunch] = useState(0)
   const [tick, setTick] = useState<Tick>(), [feed, setFeed] = useState<{ ms?: number; late?: number; error?: string }>()
   const [saving, setSaving] = useState<Spec>(), [draft, setDraft] = useState<{ spec: Spec; n: number }>(), [stale, setStale] = useState(false)
+  const [team, setTeam] = useState<TeamOf>()
   const [basket, keep] = useState<Item[]>(() => stored('basket', []))
   const setBasket = useCallback((b: Item[]) => { keep(b); localStorage.setItem('basket', JSON.stringify(b)) }, [])
   const fail = useCallback((e: unknown) => setError(e instanceof Error ? e.message : String(e)), [])
@@ -184,7 +186,7 @@ export function App() {
     ...catalog.map(i => ({ group: 'Indicateurs', label: i.name, hint: `${i.label}${i.words ? ` (${i.words.split(',').slice(0, 3).join(',')})` : ''}`, run: () => { openSheet(i.name); go('sheets') } })),
   ], [datasets, catalog, shelf])
 
-  const ctx: Ctx = { dataset, datasets, openDataset, reload, spec, setSpec, money, setMoney, engines: status?.engines ?? {}, timeframes: status?.timeframes ?? [], go, fail, bars, catalog, sheet, openSheet, basket, setBasket, test, tick, feed, launch, unseen, setUnseen, refresh, save, edit, draft }
+  const ctx: Ctx = { dataset, datasets, openDataset, reload, spec, setSpec, money, setMoney, engines: status?.engines ?? {}, timeframes: status?.timeframes ?? [], go, fail, bars, catalog, sheet, openSheet, basket, setBasket, team, setTeam, test, tick, feed, launch, unseen, setUnseen, refresh, save, edit, draft }
   const q = bars?.quality
   const price = tick?.close ?? bars?.close.at(-1) ?? 0, prior = tick ? bars?.close.at(-1) : bars?.close.at(-2), change = prior ? price / prior - 1 : 0
 

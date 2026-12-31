@@ -3,15 +3,15 @@ import { useMemo, useState } from 'react'
 import { brief, day, num, pct, type Spec } from './api'
 import type { Ctx } from './App'
 import { looked, wholePeriod, type Full } from './Backtest'
-import { Band, Facts } from './Rows'
 import { ink } from './design'
 import { Choose, Desk, Empty, Field, Old, Strip, Tile, setting, title, tone, useAsk, useJob } from './Kit'
 import { tr } from './lang'
-import { Dots, Lines, Plot, date, nice, path } from './Plots'
+import { Dots, Lines, date } from './Plots'
 import { Journal } from './Run'
 import { Search, Surface, type Knob, type Relief } from './Search'
 import { Knobs } from './Designs'
 import { Explore } from './Explore'
+import { Ready } from './Team'
 
 type Side = { return: number; sharpe: number; drawdown: number; trades: number; win_rate: number | null; profit_factor: number | null }
 type Both = { train: Side; test: Side }
@@ -59,34 +59,16 @@ export function Optimizer(c: Ctx) {
 const Slots = ({ run, total }: { run: { kind: string; train?: number; test?: number; return?: number; name?: string; n?: number }[]; total: number }) => { const got = run.filter(l => l.kind === 'engine' || l.kind === 'fold')
   return <div className="slots">{Array.from({ length: total }, (_, i) => { const l = got[i], v = l && (l.kind === 'fold' ? l.return! : l.test!); return <div key={i} className={l ? 'ok' : i === got.length ? 'now' : ''}><small>{l?.name ?? `${tr(total > 9 ? 'Moteur' : 'Période')} ${i + 1}`}</small><b className={l ? tone(v) : ''}>{l ? l.kind === 'fold' ? pct(v) : num(v) : i === got.length ? '…' : ''}</b></div> })}</div> }
 
-/** The starting capital, how far it falls from its top, and the closed part that waits for the end. */
-function Start({ r, unseen, say }: { r: Full; unseen: number; say: (v: number) => string }) {
-  const v = r.equity, n = v.length, fall = useMemo(() => { let top = -Infinity; return v.map(x => (top = Math.max(top, x), x / top - 1)) }, [r]), lo = Math.min(...v), hi = Math.max(...v), pad = (hi - lo) * .07 || 1, deep = Math.min(-.001, ...fall), R = 62, L = 12, open = 1 - unseen
-  return <Plot label="Capital de départ" deps={[r, unseen]} read={(w, _, p) => { const i = Math.round((p.x - L) / ((w - R - L) * open) * (n - 1)); return i < 0 ? null : i >= n ? [tr('Jamais vu'), tr('ouvert une fois, à la fin')] : [date(r.time[i]), `${tr('Capital')}  ${say(v[i])}`, `Drawdown  ${pct(fall[i])}`] }}
-    draw={(g, w, h, p) => { const W = w - R, E = L + (W - L) * open, B = h - 22, A = B * .74, T = A + 26, X = (i: number) => L + i / (n - 1 || 1) * (E - L), Y = (x: number) => 10 + (hi + pad - x) / (hi - lo + 2 * pad) * (A - 10), D = (x: number) => T + x / deep * (B - T - 4); g.textBaseline = 'middle'
-      g.save(); g.beginPath(); g.rect(E, 0, W - E, B); g.clip(); g.strokeStyle = ink('--line'); g.lineWidth = 1; for (let x = E - B; x < W; x += 9) { g.beginPath(); g.moveTo(x, B); g.lineTo(x + B, 0); g.stroke() } g.restore()
-      for (const t of nice(lo - pad, hi + pad, A / 52)) { g.strokeStyle = ink('--grid'); g.beginPath(); g.moveTo(L, Y(t)); g.lineTo(E, Y(t)); g.stroke(); g.fillStyle = ink('--soft'); g.textAlign = 'left'; g.fillText(say(t), W + 8, Y(t)) }
-      path(g, v, X, Y); g.lineTo(X(n - 1), A); g.lineTo(L, A); g.fillStyle = ink('--strong') + '12'; g.fill(); path(g, v, X, Y); g.strokeStyle = ink('--strong'); g.lineWidth = 1.8; g.stroke(); g.lineWidth = 1
-      g.strokeStyle = ink('--line'); g.beginPath(); g.moveTo(L, A + 6.5); g.lineTo(E, A + 6.5); g.stroke(); path(g, fall, X, D); g.lineTo(X(n - 1), T); g.lineTo(L, T); g.fillStyle = ink('--mid') + '40'; g.fill(); path(g, fall, X, D); g.strokeStyle = ink('--mid'); g.stroke()
-      g.fillStyle = ink('--mid'); g.textAlign = 'left'; g.fillText('Drawdown', L + 2, A + 17); g.fillStyle = ink('--soft'); g.fillText('0%', W + 8, T); g.fillText(pct(deep, 0), W + 8, D(deep) - 2)
-      g.strokeStyle = ink('--strong'); g.beginPath(); g.moveTo(E + .5, 0); g.lineTo(E + .5, B); g.stroke()
-      const label = `${pct(unseen, 0)} ${tr('jamais vu')}`, wide = g.measureText(label).width + 16, mx = (E + W) / 2; if (W - E > wide) { g.fillStyle = ink('--panel'); g.fillRect(mx - wide / 2, B / 2 - 12, wide, 24); g.fillStyle = ink('--strong'); g.textAlign = 'center'; g.fillText(label, mx, B / 2) }
-      g.fillStyle = ink('--soft'); g.textAlign = 'left'; g.fillText(date(r.time[0]), L, h - 9); g.textAlign = 'right'; g.fillText(date(r.time[n - 1]), E - 6, h - 9); if (r.split && W - E > 90) g.fillText(date(r.split.until), W, h - 9)
-      if (p && p.x > L && p.x < E) { g.strokeStyle = ink('--soft'); g.setLineDash([3, 3]); g.beginPath(); g.moveTo(p.x, 0); g.lineTo(p.x, B); g.stroke(); g.setLineDash([]) } }} />
-}
-
 /** Before the search: where the strategy starts from, and what is going to move. */
 function Before({ c, knobs, bad, unseen, engine, budget, go }: { c: Ctx; knobs?: Knob[]; bad: string; unseen: number; engine: string; budget: number; go: () => void }) {
   const { r } = useAsk<Full>('/report', c.spec && c.dataset ? { dataset: c.dataset, spec: c.spec, money: { ...c.money, currency: undefined }, unseen } : null, c.dataset), m = r?.metrics
   const many = (k: Knob) => k.high - k.low + 1, all = knobs?.length && knobs.every(k => k.integer) ? knobs.reduce((a, k) => a * many(k), 1) : null
   return <div className="sx-page p-pre">
     <div className="base-line" style={{ gridArea: 'k' }}><div><small>Point de départ</small><b title={c.spec!.name}>{c.spec!.name}</b></div>{([['Sharpe', num(m?.sharpe), tone(m?.sharpe)], ['Rendement', pct(m?.total_return), tone(m?.total_return)], ['Drawdown max', pct(m?.max_drawdown), ''], ['Facteur de profit', num(m?.profit_factor), ''], ['Trades', r ? num(r.trades_total, 0) : '–', '']] as const).map(([k, v, cls]) => <div key={k}><small>{k}</small><b className={cls}>{v}</b></div>)}</div>
-    <Tile name="Capital de départ" area="a" note="avec tes réglages actuels">{r && r.equity.length > 1 ? <div className="start-plot"><Start r={r} unseen={unseen} say={v => brief(v, c.money.currency ?? '$')} /></div> : <Empty>{r ? 'Pas assez de données.' : 'Calcul du point de départ…'}</Empty>}</Tile>
+    <section className="sx-tile" style={{ gridArea: 'a' }}><Ready name="Prêt à optimiser" say={`${tr('Le moteur essaie')} ${num(budget, 0)} ${tr('réglages sur le passé appris, puis joue le meilleur une seule fois sur la période jamais vue.')}`} label="Optimiser" off={!knobs?.length} go={go}
+      list={[['Historique', r ? `${r.first.slice(0, 7)} ${tr('à')} ${r.last.slice(0, 7)}` : '–'], ['Jamais vu', pct(unseen, 0)], ['Réglages', knobs ? num(knobs.length, 0) : '–'], ['Combinaisons', all == null ? knobs?.length ? tr('en continu') : '–' : all < 1e9 ? num(all, 0) : `${num(all / 1e9, 0)} ${tr('milliards')}`]]} /></section>
     <Tile name="Réglages à chercher" area="b" note="valeur actuelle, puis plage">{bad ? <Empty>{bad}</Empty> : knobs && !knobs.length ? <Empty>Cette stratégie n'a aucun réglage chiffré.</Empty> : <div className="knobs">{knobs?.map(k => <div key={k.label}><small title={setting(k.label)}>{setting(k.label)}</small><b>{say(k.value, k.integer)}</b><span>{`${tr('de')} ${say(k.low, k.integer)} ${tr('à')} ${say(k.high, k.integer)}`}</span></div>)}</div>}</Tile>
-    <Tile name={c.engines[engine] ?? 'Moteur'} area="c" note="exemple de son parcours"><p className="engine-says">{ABOUT[engine]}</p><div className="fill"><Explore engine={engine} /></div></Tile>
-    <Tile name="Avant de lancer" area="d"><Band start={r?.first} end={r?.last} unseen={unseen} />
-      <Facts list={[['Réglages', knobs ? num(knobs.length, 0) : '–'], ['Combinaisons', all == null ? knobs?.length ? 'en continu' : '–' : all < 1e9 ? num(all, 0) : `${num(all / 1e9, 0)} ${tr('milliards')}`], ['Essais', num(budget, 0), 'Chaque essai rejoue toute la période, avec tes frais.'], ['Lectures du jamais vu', '1', 'Le meilleur réglage y est joué une fois, à côté du départ.']]} />
-      <div className="launch"><button className="primary" disabled={!knobs?.length} onClick={go}>Optimiser</button><span>Le meilleur réglage est joué une seule fois sur les prix gardés.</span></div></Tile></div>
+    <Tile name={c.engines[engine] ?? 'Moteur'} area="c" note="exemple de son parcours"><p className="engine-says">{ABOUT[engine]}</p><div className="fill"><Explore engine={engine} /></div></Tile></div>
 }
 
 const Move = ({ name, a, b, f, better, main }: { name: string; a: number | null; b: number | null; f: (v: number | null) => string; better?: boolean | null; main?: boolean }) => <div className={'move' + (main ? ' main' : '')}><dt>{name}</dt><dd><span>{f(a)}</span><i>→</i><b className={better == null ? '' : better ? 'up' : 'down'}>{f(b)}</b></dd></div>

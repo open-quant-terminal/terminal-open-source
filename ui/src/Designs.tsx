@@ -7,8 +7,7 @@ import { ink } from './design'
 import { Empty, Tile, setting, tone } from './Kit'
 import { lang, tr } from './lang'
 import { Countdown } from './macro/kit'
-import { Lane, Plot, date, grid, path } from './Plots'
-import { Range } from './Rows'
+import { Lane, Lines, Plot, date, grid, path } from './Plots'
 import type { Pick } from './Variants'
 
 /** The designs under comparison. They read the same figures as the current screens. */
@@ -20,21 +19,10 @@ const plus = (v: N | undefined, f: (v: N | undefined) => string) => (v ?? 0) > 0
 type Side = { return: number; cagr: N; volatility: number; sharpe: number; drawdown: number }
 type Duel = { days: number; own: Side; other: Side; alpha_t: N; months: number; months_ahead: number; by_year: { year: number; own: number; other: number }[]; time: number[]; curve_own: number[]; curve_other: number[] }
 export function Bench({ r, name }: { r: Duel; name: string }) {
-  const rows: [string, N, N, (v: N | undefined) => string][] = [['Rendement', r.own.return, r.other.return, pct], ['Volatilité', r.own.volatility, r.other.volatility, pct], ['Sharpe', r.own.sharpe, r.other.sharpe, num], ['Drawdown max', r.own.drawdown, r.other.drawdown, pct]]
-  const gap = (r.own.return - r.other.return) * 100, t = r.alpha_t ?? 0, luck = t > 2 ? "L'écart dépasse ce que le hasard donne d'habitude." : t < -2 ? "Le retard dépasse ce que le hasard donne d'habitude." : "Rien ne montre un avantage qui ne vienne pas du hasard."
-  return <div className="dv-gap"><header><strong className={tone(gap)}>{plus(gap, v => num(v, 0))}<small>points</small></strong><p><b>{gap >= 0 ? say(`La stratégie finit devant ${name.toLowerCase() === 'acheter et garder' ? 'le marché' : name}.`, `The strategy ends ahead of ${name}.`) : say(`La stratégie finit derrière ${name.toLowerCase() === 'acheter et garder' ? 'le marché' : name}.`, `The strategy ends behind ${name}.`)}</b><span>{`${tr(luck)} ${tr('Mesuré jour par jour.')}`}</span></p>
-      <dl>{rows.map(([k, x, y, f]) => <div key={k}><dt>{k}</dt><dd>{f(x)}<small>{`${tr('contre')} ${f(y)}`}</small></dd></div>)}</dl></header>
-    <div className="dv-plot"><Gap r={r} name={name} /></div></div>
-}
-/** Points of return between the two, day after day: above zero the strategy leads. */
-function Gap({ r, name }: { r: Duel; name: string }) {
-  const v = r.curve_own.map((x, i) => (x - r.curve_other[i]) * 100), n = v.length, a = Math.min(0, ...v), b = Math.max(0, ...v), pad = (b - a) * .08 || 1, lo = a - pad, hi = b + pad, W = (w: number) => w - 58, at = (x: number, w: number) => Math.max(0, Math.min(n - 1, Math.round(x / W(w) * (n - 1))))
-  return <Plot label="Écart avec le repère, en points" deps={[r]} read={(w, _, p) => { if (p.x > W(w)) return null; const i = at(p.x, w); return [date(r.time[i]), `${say('Écart', 'Gap')} ${plus(v[i], x => num(x, 1))} points`, `${tr('Stratégie')} ${pct(r.curve_own[i] - 1)}`, `${tr(name)} ${pct(r.curve_other[i] - 1)}`] }}
-    draw={(g, w, h, p) => { const H = h - 20, X = (i: number) => i / (n - 1 || 1) * W(w), Y = (x: number) => (hi - x) / (hi - lo) * H; grid(g, w, H, lo, hi, Y, x => plus(x, q => num(q, 0)))
-      for (const [c, y, q] of [['--up', 0, Y(0)], ['--down', Y(0), H - Y(0)]] as const) { g.save(); g.beginPath(); g.rect(0, y, W(w), q); g.clip(); path(g, v, X, Y); g.lineTo(X(n - 1), Y(0)); g.lineTo(0, Y(0)); g.closePath(); g.fillStyle = ink(c) + '3a'; g.fill(); path(g, v, X, Y); g.strokeStyle = ink(c); g.lineWidth = 2; g.stroke(); g.restore() }
-      g.strokeStyle = ink('--strong'); g.lineWidth = 1; g.beginPath(); g.moveTo(0, Y(0)); g.lineTo(W(w), Y(0)); g.stroke(); g.fillStyle = ink('--mid'); g.textAlign = 'right'; const label = (t: string, y: number) => { const wide = g.measureText(t).width; g.fillStyle = ink('--panel'); g.fillRect(W(w) - wide - 14, y - 11, wide + 12, 16); g.fillStyle = ink('--mid'); g.fillText(t, W(w) - 8, y) }; if (Y(0) > 26) label(tr('stratégie devant'), 12); if (H - Y(0) > 26) label(tr('stratégie derrière'), H - 6)
-      g.fillStyle = ink('--soft'); const parts = W(w) < 480 ? 2 : 4; for (let k = 0; k <= parts; k++) { const i = Math.round(k / parts * (n - 1)); g.textAlign = k === 0 ? 'left' : k === parts ? 'right' : 'center'; g.fillText(date(r.time[i]), X(i), h - 7) }
-      if (p && p.x < W(w)) { g.strokeStyle = ink('--edge'); g.beginPath(); g.moveTo(X(at(p.x, w)), 0); g.lineTo(X(at(p.x, w)), H); g.stroke() } }} />
+  const rows: [string, N, N, (v: N | undefined) => string][] = [['Rendement', r.own.return, r.other.return, pct], ['Par an', r.own.cagr, r.other.cagr, pct], ['Volatilité', r.own.volatility, r.other.volatility, pct], ['Sharpe', r.own.sharpe, r.other.sharpe, num], ['Drawdown max', r.own.drawdown, r.other.drawdown, pct]]
+  const at = useMemo(() => r.time.map(date), [r])
+  return <div className="bench"><div className="bench-plot"><Lines label="Stratégie et benchmark" base={1} at={at} say={v => pct(v - 1, 0)} max={0} rows={[{ name, values: r.curve_other, color: ink('--lineA'), width: 1.8 }, { name: 'Stratégie', values: r.curve_own, color: ink('--series'), width: 2.4 }]} /></div>
+    <table><thead><tr><th /><th className="n"><i style={{ background: 'var(--series)' }} />Stratégie</th><th className="n"><i style={{ background: 'var(--lineA)' }} />Benchmark</th></tr></thead><tbody>{rows.map(([k, x, y, f]) => <tr key={k}><td>{k}</td><td className="n"><b>{f(x)}</b></td><td className="n">{f(y)}</td></tr>)}</tbody></table></div>
 }
 /* 2. Result of a search */
 type Part = { return: number; sharpe: number }
@@ -124,13 +112,12 @@ export function Watch({ r, sid, from, extra }: { r: Followed; sid?: string; from
   if (count && count[1] > 0) lines.push({ name: 'Mêmes trades que le backtest', own: `${count[0]} / ${count[1]}`, back: `${count[1]} / ${count[1]}`, range: '–', state: count[0] >= count[1] * .8 ? 'up' : 'warn', say: count[0] >= count[1] * .8 ? 'normal' : 'inhabituel' })
   const h = r.health, cls = r.status === 'out' ? 'down' : '', open = l.filter(t => t.state === 'open').length
   return <><Tile name="Ton compte" area="ac" note={h && <><i className={'lamp ' + (h.state === 'ok' ? 'live' : h.state === 'error' ? 'bad' : h.state === 'late' ? 'armed' : '')} />{tr(h.label)}</>}>
-      <div className="acct"><small>Résultat</small><b className={tone(own)}>{plus(own, v => pct(v, 2))}</b><small>{due == null ? tr('aucun trade fermé') : `${tr('le backtest attendait')} ${plus(due, v => pct(v, 2))}`}</small></div>
-      <div className="acct-state"><b className={cls}>{early ? 'Trop tôt pour juger' : r.label}</b>{early && <i><u style={{ width: `${Math.min(1, r.trades / 20) * 100}%` }} /></i>}<span>{early ? `${r.trades} / 20 trades` : r.say}</span></div>
+      <dl className="pair"><div><dt>Résultat</dt><dd className={tone(own)}>{plus(own, v => pct(v, 2))}</dd></div><div><dt>Le backtest attendait</dt><dd>{due == null ? '–' : plus(due, v => pct(v, 2))}</dd></div></dl>
+      <p className="acct-say"><b className={cls}>{early ? 'Trop tôt pour juger' : r.label}</b><span>{early ? `${r.trades} / 20 trades` : r.say}</span></p>
       <dl className="acct-lines">{r.counts && <div><dt>Trades fermés</dt><dd>{`${r.counts.won} ${tr('gagnés')}, ${r.counts.lost} ${tr('perdus')}`}</dd></div>}{r.positions && <div><dt>Position en cours</dt><dd>{open || tr('aucune')}</dd></div>}
         {h && <><div><dt>Prochaine décision</dt><dd>{h.state === 'stopped' ? '–' : <Countdown to={h.next_read ?? h.next_close} />}</dd></div>{h.decision.conditions.map(x => <div key={x.side}><dt>{x.side === 'long' ? "Conditions d'achat" : 'Conditions de vente'}</dt><dd>{`${x.met} / ${x.of}`}</dd></div>)}<div title={h.say}><dt>Bougies lues</dt><dd>{num(h.bars_read, 0)}</dd></div></>}</dl>
       <h3 className="bandlet">Face au backtest</h3>
-      <div className="versus-list">{lines.map(x => { const v = x.t, all = v ? [v.live, v.low, v.high, v.backtest].filter((k): k is number => k != null) : [], lo = Math.min(...all), hi = Math.max(...all), pad = (hi - lo) * .08 || 1; return <section key={x.name}><header><b>{x.name}</b><em className={early ? '' : x.state === 'warn' ? 'warn' : ''}>{x.say}</em></header>
-        {v && v.low != null && v.high != null && <Range low={v.low} high={v.high} at={v.live} lo={lo - pad} hi={hi + pad} title={`${tr('attendu')} ${x.range}`} />}<dl><div><dt>Toi</dt><dd>{x.own}</dd></div><div><dt>Attendu</dt><dd>{x.range === '–' ? '–' : x.range}</dd></div><div><dt>Backtest</dt><dd>{x.back}</dd></div></dl></section> })}</div>
+      <table className="facing"><thead><tr><th /><th className="n">Toi</th><th className="n">Backtest</th></tr></thead><tbody>{lines.map(x => <tr key={x.name}><td>{x.name}<small>{x.range === '–' ? '' : `${tr('attendu')} ${x.range}`}</small></td><td className={'n ' + (!early && x.state === 'warn' ? 'warn' : '')}><b>{x.own}</b></td><td className="n">{x.back}</td></tr>)}</tbody></table>
       <details className="acct-more"><summary>Comment c'est comparé</summary>{extra}</details></Tile>
     {r.positions && <><Tile name="Le marché et tes positions" area="sc" note="clique sur une position">{b && b.time.length > 5 ? <div className="fill"><Scene b={b} list={l} from={from ?? b.time.length + ''} on={chosen} pick={pick} /></div> : <Empty>Les bougies de la séance arrivent.</Empty>}</Tile>
       <Tile name="Positions" area="tk" note={`${l.length}`}>{!l.length ? <Empty>Aucune position pour l'instant. La stratégie décide à chaque bougie fermée et entre à l'ouverture suivante.</Empty> : <table className="mid-table"><thead><tr><th>Sens</th><th>Entrée</th><th>Prix</th><th>Sortie</th><th>Prix</th><th>Cause</th><th>Résultat</th><th>Backtest</th></tr></thead><tbody>{l.map(t => { const D = t.entry > 10 ? 2 : 5; return <tr key={t.n} className={'click' + (t.n === chosen ? ' on' : '')} onClick={() => pick(t.n)}><td><b>{t.side > 0 ? 'Achat' : 'Vente'}</b></td><td>{day(t.entry_time).slice(5)}</td><td>{num(t.entry, D)}</td><td>{t.exit_time ? day(t.exit_time).slice(5) : 'en cours'}</td><td>{num(t.exit, D)}</td><td>{t.exit_time ? WHY[t.reason ?? ''] ?? t.reason : '–'}</td><td className={tone(t.x)}><b>{plus(t.x, v => pct(v, 2))}</b></td><td className="muted">{MATCH[t.match]}</td></tr> })}</tbody></table>}</Tile></>}
