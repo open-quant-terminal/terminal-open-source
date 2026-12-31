@@ -324,7 +324,7 @@ def test_requests_are_spaced(net, monkeypatch):
     start = time.monotonic()
     for _ in range(3):
         o.ask("sec", "https://data.sec.gov/x")
-    assert time.monotonic() - start >= 0.2
+    assert time.monotonic() - start >= 0.16  # two pauses of 0.1, read on a Windows clock that moves by steps of 0.016
 
 
 def test_routes(net, venue):
