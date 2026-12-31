@@ -1,5 +1,6 @@
 /** English of the portfolio on a prop account, of the account optimiser and of the screens redone with them. */
 export const TEAM: Record<string, string> = {
+  'Ton portefeuille': 'Your portfolio', 'Gain par trade': 'Gain per trade', 'Lecture': 'Reading', 'sur 5 stratégies au minimum': 'of at least 5 strategies', 'stratégies prêtes': 'strategies ready',
   'Prix actuel': 'Price now', 'Poids': 'Weight', 'Ajouter un commentaire': 'Add a comment', 'Commentaire': 'Comment', 'Sharpe sur le passé appris': 'Sharpe on the learned past', 'Sharpe sur la période jamais vue': 'Sharpe on the unseen period',
   'Règle': 'Rule', 'Pour Good': 'For Good', 'Pour Échec': 'For Fail', 'Épreuves clés réussies': 'Key tests passed', 'une ratée': 'one failed', 'Autres épreuves ratées': 'Other tests failed', '3 ou plus': '3 or more', 'Épreuves en doute': 'Tests in doubt', '2 au plus': '2 at most', 'ouverte': 'open', 'fermée': 'closed', "Le verdict est l'avis le plus bas des quatre": 'The verdict is the lowest of the four',
   'Au pire': 'At worst', 'Au mieux': 'At best', 'Sur les jours de contrôle, la vraie valeur est entre ces deux bornes 95 fois sur 100.': 'On the check days, the true value is between these two bounds 95 times out of 100.',

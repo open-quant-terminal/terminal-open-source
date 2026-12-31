@@ -1,3 +1,4 @@
+import { Trash2, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { api, num, pct, type Spec } from './api'
 import type { Ctx } from './App'
@@ -6,8 +7,7 @@ import { ink } from './design'
 import { Choice, Empty, Field, Group, Place, Strip, Tabs, Tile, title, useAsk, useStrategies } from './Kit'
 import { tr } from './lang'
 import { useFeeds } from './Feeds'
-import { Keys } from './Macro'
-import { Heat, Lines, Plot, date } from './Plots'
+import { Heat, Plot, date, nice, path } from './Plots'
 import { Drop } from './Variants'
 import { FEWEST } from './Team'
 
@@ -28,7 +28,7 @@ export function Portfolio(c: Ctx) {
     return () => { on = false }
   }, [key])
   const sample = () => { const seen = new Set<string>(); c.setBasket([...lib].sort(() => Math.random() - 0.5).filter(s => !seen.has(s.family) && seen.add(s.family)).slice(0, n).map(spec => ({ dataset: c.dataset, spec }))) }
-  const lines = useMemo(() => r && { rows: [...r.curves.map((values, i) => ({ name: r.items[i].name, values, color: ink('--bench'), width: 1, faint: true })), { name: 'Portefeuille', values: r.curve, color: ink('--series'), width: 2.4 }], at: r.time.map(date) }, [r])
+  const [tooFew, setTooFew] = useState(false)
   const names = r?.items.map((_, i) => String(i + 1)) ?? []
   const [view, setView] = useState<'mix' | 'markets'>('mix')
   const tabs = <Tabs list={[['mix', 'Portefeuille de stratégies'], ['markets', 'Corrélation des marchés']] as const} on={view} set={setView} />
@@ -36,14 +36,45 @@ export function Portfolio(c: Ctx) {
   return <div className="sx-inst">{tabs}<div className="sx-ribbon"><Group name="Ajouter"><div className="lab">Marché<Place s={{ dataset: c.dataset, datasets: c.datasets, setDataset: c.openDataset }} /></div><label>Stratégie<Choice s={{ spec: c.spec, setSpec: c.setSpec, mine, lib }} /></label><button disabled={!c.spec} onClick={() => c.setBasket([...c.basket, { dataset: c.dataset, spec: c.spec! }])}>Ajouter</button></Group>
       <Group name="Tirage au hasard"><Field label="Nombre" value={n} min={2} max={30} set={v => setN(Math.round(v))} /><button disabled={!lib.length || !c.dataset} onClick={sample}>Tirer au hasard</button></Group>
       <Group name="Répartition"><label>Méthode<select value={method} onChange={e => setMethod(e.target.value)}>{Object.entries(METHODS).map(([k, v]) => <option key={k} value={k}>{v}</option>)}</select></label></Group>
-      {c.basket.length > 0 && <button onClick={() => c.setBasket([])}>Vider</button>}
-      <button className="primary big-go" disabled={c.basket.length < FEWEST} title={c.basket.length < FEWEST ? 'Il faut au moins 5 stratégies.' : "Écarte les stratégies qui se copient, partage le risque, puis ouvre le simulateur. La stratégie affichée en haut ne change pas."} onClick={() => { c.setTeam({ on: true, method }); c.go('prop') }}>Tester en prop firm</button></div>
-    {c.basket.length < 2 ? <Empty>Il faut au moins deux stratégies. Ajoute celles que tu testes ou tire-en au hasard.</Empty> : why ? <section className="sx-tile lone"><header><h2>Portefeuille non calculé</h2></header><div className="pad"><p className="down">{why}</p><table><thead><tr><th>Stratégie</th><th>Marché</th><th /></tr></thead><tbody>{c.basket.map((x, i) => <tr key={i}><td>{x.spec.name}</td><td className="muted">{title(x.dataset)}</td><td className="n"><Drop name={x.spec.name} run={() => c.setBasket(c.basket.filter((_, k) => k !== i))} /></td></tr>)}</tbody></table></div></section> : !r || !lines ? <Empty>Calcul du portefeuille…</Empty> : <div className="sx-page p-folio">
+      <Group name="Ton portefeuille"><div className={"lab cz-send" + (tooFew && c.basket.length < FEWEST ? " short" : "")}><span role="status">{c.basket.length < FEWEST ? `${c.basket.length} ${tr('sur 5 stratégies au minimum')}` : `${c.basket.length} ${tr('stratégies prêtes')}`}</span><div><button disabled={!c.basket.length} onClick={() => c.setBasket([])}><Trash2 size={14} />Vider</button>
+        <button className="primary" title={c.basket.length < FEWEST ? 'Il faut au moins 5 stratégies.' : "Écarte les stratégies qui se copient, partage le risque, puis ouvre le simulateur. La stratégie affichée en haut ne change pas."} onClick={() => { if (c.basket.length < FEWEST) return setTooFew(true); c.setTeam({ on: true, method }); c.go('prop') }}><Trophy size={14} />Tester en prop firm</button></div></div></Group></div>
+    {c.basket.length < 2 ? <Empty>Il faut au moins deux stratégies. Ajoute celles que tu testes ou tire-en au hasard.</Empty> : why ? <section className="sx-tile lone"><header><h2>Portefeuille non calculé</h2></header><div className="pad"><p className="down">{why}</p><table><thead><tr><th>Stratégie</th><th>Marché</th><th /></tr></thead><tbody>{c.basket.map((x, i) => <tr key={i}><td>{x.spec.name}</td><td className="muted">{title(x.dataset)}</td><td className="n"><Drop name={x.spec.name} run={() => c.setBasket(c.basket.filter((_, k) => k !== i))} /></td></tr>)}</tbody></table></div></section> : !r ? <Empty>Calcul du portefeuille…</Empty> : <div className="sx-page p-folio">
       <Strip list={([['Rendement', 'return', pct], ['Sharpe', 'sharpe', num], ['Drawdown max', 'max_drawdown', pct], ['Volatilité', 'volatility', pct]] as const).flatMap(([l, k, f]) => [[`${tr(l)}, ${tr('appris')}`, f(r.train[k])], [`${tr(l)}, ${tr('jamais vu')}`, r.test ? f(r.test[k]) : tr('fermé'), r.test && (k === 'return' || k === 'sharpe') ? r.test[k] : null]] as [string, string, (number | null)?][])} />
-      <Tile name="Ensemble contre chacune" area="li" note={r.test ? `${r.days} ${tr('jours. Zone teintée : jamais vue par la répartition.')}` : <button className="link" onClick={() => { setOpen(about); for (const d of new Set(c.basket.map(x => x.dataset))) looked({ dataset: d, unseen }) }}>Ouvrir la période jamais vue</button>}><Lines label="Portefeuille et stratégies" rows={lines.rows} at={lines.at} base={1} split={r.test ? r.split : undefined} max={0} say={v => num(v)} /><Keys list={[['var(--series)', 'Portefeuille'], ['var(--bench)', 'Chaque stratégie']]} /></Tile>
+      <Tile name="Ensemble contre chacune" area="li" note={r.test ? `${r.days} ${tr('jours. Zone teintée : jamais vue par la répartition.')}` : <button className="link" onClick={() => { setOpen(about); for (const d of new Set(c.basket.map(x => x.dataset))) looked({ dataset: d, unseen }) }}>Ouvrir la période jamais vue</button>}><Race r={r} /></Tile>
       <Tile name="Répartition" area="ta" note={`${r.items.length} ${tr('stratégies')}`}><table className="cz-list"><thead><tr><th>N°</th><th>Stratégie</th><th title="Part du capital">Poids</th><th title="Part du risque">Risque</th><th title="Sharpe sur le passé appris">Sharpe</th><th title="Sharpe sur la période jamais vue">Jamais vu</th><th aria-label="Retirer" /></tr></thead><tbody>{r.items.map((x, i) => <tr key={i}><td>{i + 1}</td><td><b title={x.name}>{x.name}</b><small>{c.basket[i] && title(c.basket[i].dataset)}</small></td><td><b>{pct(x.weight)}</b></td><td>{pct(x.risk)}</td><td>{num(x.train.sharpe)}</td><td className={!x.test ? 'muted' : x.test.sharpe >= 0 ? 'up' : 'down'}>{x.test ? num(x.test.sharpe) : 'fermé'}</td><td><Drop name={x.name} run={() => c.setBasket(c.basket.filter((_, k) => k !== i))} /></td></tr>)}</tbody></table></Tile>
       <Tile name="Corrélation" area="co" note="1 : elles bougent ensemble"><Heat mix corner="N°" rows={names} cols={names} v={r.correlation} say={v => num(v, r.items.length > 12 ? 1 : 2)} /></Tile></div>}
   </div>
+}
+
+const TINTS = ['--lineC', '--lineB', '--lineD', '--lineE', '--lineA', '--series']
+/** The portfolio against each strategy, every line named where it ends. Equal steps for equal percentages, so the first years stay readable. */
+function Race({ r }: { r: Result }) {
+  const n = r.time.length
+  const rows = useMemo(() => { const rank = r.curves.map((v, i) => ({ i, end: v.at(-1) ?? 0 })).sort((a, b) => b.end - a.end).slice(0, TINTS.length).map(x => x.i).sort((a, b) => a - b)
+    return [...r.curves.map((v, i) => ({ name: `${i + 1}  ${r.items[i].name.split(' · ')[0]}`, short: String(i + 1), v, tint: rank.includes(i) ? TINTS[rank.indexOf(i)] : '--bench', main: false })), { name: tr('Portefeuille'), short: tr('Portefeuille'), v: r.curve, tint: '--strong', main: true }] }, [r])
+  const [low, high] = useMemo(() => { let a = 1, b = 1; for (const x of rows) for (const v of x.v) { if (v < a) a = v; if (v > b) b = v } return [a, b] }, [rows])
+  const log = low > 0, U = (v: number) => log ? Math.log(v) : v, pad = (U(high) - U(low)) * .05 || .01, top = U(high) + pad, floor = U(low) - pad
+  const say = (v: number) => `×${num(v, high / Math.max(low, 1e-9) > 4 ? (v >= 1 ? 0 : v >= .1 ? 1 : 2) : 2)}`, end = (v: number) => `×${num(v, v >= 10 ? 1 : 2)}`
+  const right = (w: number) => w < 620 ? 128 : 236, X = (i: number, w: number) => i / (n - 1) * (w - right(w)), Y = (v: number, h: number) => 6 + (top - U(v)) / (top - floor) * (h - 32)
+  const near = (w: number, h: number, p: { x: number; y: number }) => { const i = Math.max(0, Math.min(n - 1, Math.round(p.x / (w - right(w)) * (n - 1)))); let best = rows.length - 1; rows.forEach((x, k) => { if (Math.abs(Y(x.v[i], h) - p.y) < Math.abs(Y(rows[best].v[i], h) - p.y)) best = k }); return { i, best } }
+  return <Plot label="Portefeuille et stratégies" deps={[r]} read={(w, h, p) => { if (p.x > w - right(w)) return null; const { i, best } = near(w, h, p), all = rows[best].main ? [rows[best]] : [rows.at(-1)!, rows[best]]; return [date(r.time[i]), ...all.map(x => `${x.name}  ${end(x.v[i])}`)] }}
+    draw={(g, w, h, p) => { const W = w - right(w), B = h - 26, hit = p && p.x < W ? near(w, h, p) : null
+      g.textBaseline = 'middle'; g.lineJoin = 'round'
+      if (r.test) { g.fillStyle = ink('--warn') + '12'; g.fillRect(X(r.split, w), 0, W - X(r.split, w), B); g.strokeStyle = ink('--warn'); g.setLineDash([4, 3]); g.beginPath(); g.moveTo(X(r.split, w), 0); g.lineTo(X(r.split, w), B); g.stroke(); g.setLineDash([]) }
+      const wide = high / Math.max(low, 1e-9) > 4, marks = wide ? [.01, .02, .05, .1, .2, .5, 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000] : [...nice(Math.min(low, 1), Math.max(high, 1), 5), 1]
+      const ticks = [...new Set(marks)].filter(v => (!log || v > 0) && U(v) > floor && U(v) < top)
+      for (const v of ticks) { const y = Y(v, h); g.strokeStyle = ink(v === 1 ? '--bench' : '--grid'); g.lineWidth = 1; g.setLineDash(v === 1 ? [4, 3] : []); g.beginPath(); g.moveTo(0, y); g.lineTo(W, y); g.stroke() } g.setLineDash([])
+      const span = (r.time[n - 1] - r.time[0]) / 31557600, put = (i: number, t: string, a: CanvasTextAlign) => { g.textAlign = a; g.fillStyle = ink('--soft'); g.fillText(t, X(i, w), h - 9) }
+      if (span > 3) { let last = -99; for (let i = 1; i < n; i++) { const y = date(r.time[i]).slice(0, 4); if (y !== date(r.time[i - 1]).slice(0, 4) && X(i, w) - last > 46 && X(i, w) > 16 && X(i, w) < W - 14) { put(i, y, 'center'); last = X(i, w) } } }
+      else { const k = Math.max(1, Math.floor(W / 125)); for (let q = 0; q <= k; q++) put(Math.round(q / k * (n - 1)), date(r.time[Math.round(q / k * (n - 1))]), q ? q === k ? 'right' : 'center' : 'left') }
+      rows.forEach((x, k) => { g.globalAlpha = hit && hit.best !== k && !x.main ? .35 : x.tint === '--bench' ? .5 : 1; g.strokeStyle = ink(x.tint); g.lineWidth = x.main ? 2.6 : hit?.best === k ? 2.2 : 1.4; path(g, x.v, i => X(i, w), v => Y(v, h)); g.stroke() }); g.globalAlpha = 1
+      g.textAlign = 'left'; g.lineWidth = 4; g.strokeStyle = ink('--panel'); for (const v of ticks) { const y = Y(v, h) - 8; if (y < 6) continue; g.strokeText(say(v), 4, y); g.fillStyle = ink('--soft'); g.fillText(say(v), 4, y) }
+      // Names at the end of the lines, pushed apart so that none covers another. When they cannot all fit, the grey ones go first.
+      const gap = 16, room = Math.max(1, Math.floor((B - 4) / gap)), shown = rows.map((x, k) => ({ x, k, y: Y(x.v[n - 1], h) })).sort((a, b) => Number(b.x.main) - Number(a.x.main) || Number(a.x.tint === '--bench') - Number(b.x.tint === '--bench')).slice(0, room).sort((a, b) => a.y - b.y)
+      shown.forEach((s, q) => { s.y = Math.max(s.y, q ? shown[q - 1].y + gap : 9) }); for (let q = shown.length - 1; q >= 0; q--) shown[q].y = Math.min(shown[q].y, q === shown.length - 1 ? B - 5 : shown[q + 1].y - gap)
+      for (const { x, k, y } of shown) { const v = end(x.v[n - 1]); g.font = `600 12px ${ink('--num')}`; g.globalAlpha = hit && hit.best !== k && !x.main ? .45 : 1; g.fillStyle = ink(x.tint === '--bench' ? '--soft' : x.tint); g.textAlign = 'right'; g.fillText(v, w - 10, y); const space = right(w) - 26 - g.measureText(v).width; g.textAlign = 'left'
+        let t = w < 620 ? x.short : x.name; if (g.measureText(t).width > space) { while (t.length > 1 && g.measureText(t + '…').width > space) t = t.slice(0, -1); t = t.trimEnd() + '…' } g.fillText(t, W + 10, y) } g.globalAlpha = 1
+      if (hit) { const x = X(hit.i, w); g.strokeStyle = ink('--soft'); g.lineWidth = 1; g.setLineDash([3, 3]); g.beginPath(); g.moveTo(x, 0); g.lineTo(x, B); g.stroke(); g.setLineDash([]); for (const k of new Set([hit.best, rows.length - 1])) { g.fillStyle = ink(rows[k].tint); g.beginPath(); g.arc(x, Y(rows[k].v[hit.i], h), 3.5, 0, 7); g.fill() } } }} />
 }
 
 type Pair = { a: string; b: string; all: number; recent: number | null; stress: number | null; low: number | null; high: number | null; line: (number | null)[] | null }

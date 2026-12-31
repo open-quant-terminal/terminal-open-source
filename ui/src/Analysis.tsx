@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode, type CSSProperties } from 'react'
+import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { place } from './clock'
 import { cash, num, pct, type Money, type Spec } from './api'
 import type { Ctx } from './App'
@@ -93,15 +93,15 @@ function Regimes({ c, q }: P) {
   if (!r) return <Empty>{bad || 'Lecture des régimes…'}</Empty>
   const sure = r.rows.filter(x => x.enough), by = [...sure].sort((a, b) => (b.average ?? 0) - (a.average ?? 0)), best = by[0], worst = by.at(-1), now = r.rows.find(x => x.regime === r.now), low = (k: string) => tr(NAME[k]).toLowerCase()
   const story = !best ? '' : [best.average! > 0 ? `${tr('Meilleur régime :')} ${low(best.regime)} (${pct(best.average, 2)} ${tr('par trade')}).` : tr('Aucun régime ne gagne en moyenne.'), worst && worst !== best && worst.average! < 0 ? `${tr('Le plus coûteux :')} ${low(worst.regime)} (${pct(worst.average, 2)} ${tr('par trade')}).` : ''].join(' ')
-  const mark = (k: string) => !picked ? '' : picked === k ? 'on' : 'dim', hue = (k: string) => ({ '--c': HUE[k] }) as CSSProperties
+  const mark = (k: string) => !picked ? '' : picked === k ? 'on' : 'dim'
   return <div className="sx-page p-reg">
     <div className="regime-now" style={{ gridArea: 'k' }}><span className="hue-now" style={{ background: r.now ? HUE[r.now] : undefined }} /><div><b>{r.now ? `${tr('En ce moment :')} ${low(r.now)}` : tr('Régime actuel inconnu')}</b><small>{`${tr('depuis')} ${r.since} ${tr(r.since > 1 ? 'bougies' : 'bougie')}${now?.trades ? `. ${tr('Dans ce régime, la stratégie a fait')} ${cash(now.net, cur)} ${tr('en')} ${now.trades} trades` : ''}`}</small></div>
       {story ? <p>{story}</p> : <p className="few"><b>Trop peu de trades pour comparer.</b> <span>{`${tr('Il en faut')} ${MIN} ${tr('par régime, le plus fourni en a')} ${Math.max(...r.rows.map(x => x.trades))}. ${tr("Charge un historique plus long ou une unité plus petite.")}`}</span> <button onClick={() => c.go('data')}>Charger plus de prix</button></p>}</div>
-    <Tile name="Ta stratégie dans chaque régime" area="li" note="clique sur un régime pour l'isoler sur les prix"><div className="cz-regs">{r.rows.map(x => { const word = read(x), sign = word === 'Gagne nettement' ? 'up' : word === 'Perd nettement' ? 'down' : ''
-      return <button key={x.regime} className={mark(x.regime)} style={hue(x.regime)} title={tr(HOW[x.regime])} aria-pressed={picked === x.regime} onClick={() => setPicked(x.regime === picked ? '' : x.regime)}>
-        <header><i /><b>{NAME[x.regime]}</b>{x.regime === r.now && <em>en ce moment</em>}</header>
-        <div title={x.low != null && x.high != null ? `${tr('La vraie moyenne est dans cette fourchette 95 fois sur 100')}, ${pct(x.low, 2)} ${tr('à')} ${pct(x.high, 2)}` : undefined}><strong className={x.enough ? tone(x.average) : ''}>{x.average == null ? '–' : `${x.average > 0 ? '+' : ''}${pct(x.average, 2)}`}</strong><span>par trade</span><small className={sign}>{word}</small></div>
-        <dl>{([['Résultat', x.trades ? cash(x.net, cur) : '–', x.trades ? tone(x.net) : ''], ['Trades', num(x.trades, 0)], ['Gagnants', pct(x.win_rate, 0)], ['Temps passé', pct(x.time, 0)]] as [string, string, string?][]).map(([k, v, cls]) => <div key={k}><dt>{k}</dt><dd className={cls}>{v}</dd></div>)}</dl></button> })}</div></Tile>
+    <Tile name="Ta stratégie dans chaque régime" area="li" note="clique sur un régime pour l'isoler sur les prix"><table className="cz-regs"><thead><tr><th>Régime</th><th>Gain par trade</th><th>Résultat</th><th>Trades</th><th>Gagnants</th><th>Temps passé</th><th>Lecture</th></tr></thead><tbody>{r.rows.map(x => { const word = read(x), sign = word === 'Gagne nettement' ? 'up' : word === 'Perd nettement' ? 'down' : ''
+      return <tr key={x.regime} className={mark(x.regime)} onClick={() => setPicked(x.regime === picked ? '' : x.regime)}>
+        <td><button title={tr(HOW[x.regime])} aria-pressed={picked === x.regime}><i style={{ background: HUE[x.regime] }} />{NAME[x.regime]}</button>{x.regime === r.now && <em>en ce moment</em>}</td>
+        <td title={x.low != null && x.high != null ? `${tr('La vraie moyenne est dans cette fourchette 95 fois sur 100')}, ${pct(x.low, 2)} ${tr('à')} ${pct(x.high, 2)}` : undefined}><b className={x.enough ? tone(x.average) : ''}>{x.average == null ? '–' : `${x.average > 0 ? '+' : ''}${pct(x.average, 2)}`}</b></td>
+        <td className={x.trades ? tone(x.net) : ''}>{x.trades ? cash(x.net, cur) : '–'}</td><td>{num(x.trades, 0)}</td><td>{pct(x.win_rate, 0)}</td><td>{pct(x.time, 0)}</td><td className={sign}>{word}</td></tr> })}</tbody></table></Tile>
     <Tile name="Prix, coloré selon le régime" area="pr" note={<span className="legend-row">{KINDS.map(k => <span key={k}><i style={{ background: HUE[k] }} />{NAME[k]}</span>)}</span>}><Lanes r={r} on={picked} /></Tile>
     {r.unknown > 0 && <p className="note" style={{ gridArea: 'nb' }}>{`${r.unknown} ${tr('trades avant le premier régime connu')}.`}</p>}</div>
 }
@@ -116,7 +116,7 @@ function Lanes({ r, on }: { r: Reg; on: string }) {
       paint(wide, 0, H, .3); paint(r.kind, H - 6, 6, 1)
       grid(c, w, H, lo - pad, hi + pad, Y, v => num(v, hi > 1000 ? 0 : hi > 10 ? 1 : 4))
       c.beginPath(); r.price.forEach((v, i) => c.lineTo(X(i), Y(v))); c.strokeStyle = ink('--strong'); c.lineWidth = 1.7; c.stroke()
-      c.fillStyle = ink('--soft'); for (let i = 0; i <= 5; i++) { c.textAlign = i ? i === 5 ? 'right' : 'center' : 'left'; c.fillText(date(r.time[Math.round(i / 5 * (n - 1))]), i / 5 * W, h - 7) }
+      c.fillStyle = ink('--soft'); const k = Math.max(1, Math.min(5, Math.floor(W / 110))); for (let i = 0; i <= k; i++) { c.textAlign = i ? i === k ? 'right' : 'center' : 'left'; c.fillText(date(r.time[Math.round(i / k * (n - 1))]), i / k * W, h - 7) }
       if (p && p.x < W) { c.strokeStyle = ink('--strong'); c.lineWidth = 1; c.beginPath(); c.moveTo(p.x, 0); c.lineTo(p.x, H); c.stroke() } }} />
 }
 /** One plain question, its answer, and the picture that supports it. */
