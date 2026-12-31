@@ -19,7 +19,11 @@ def home(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTERMINAL_HOME", str(tmp_path))
     library._failed.clear()
     monkeypatch.setattr(library, "_pause", 0)
-    return tmp_path
+    before = set(threading.enumerate())
+    yield tmp_path
+    for t in set(threading.enumerate()) - before:  # a download that was stopped finishes its last market: never in the folder of the next test
+        if t.name.startswith("ThreadPoolExecutor"):
+            t.join(10)
 
 
 def store(connector, symbol, tf, bars):
@@ -180,7 +184,7 @@ def test_the_pauses_grow_and_can_be_stopped(home, monkeypatch):
         return {"name": store(connector, symbol, tf, demo(symbol, tf, 50)), "bars": 50, "start": "", "end": ""}
     monkeypatch.setattr(library, "install", install)
     outs = [library.gather(lambda *a, **k: None) for _ in range(4)]
-    assert [o["again"] for o in outs] == [900, 1800, 3600, 3600]
+    assert [o["again"] for o in outs] == [2100, 3600, 3600, 3600]
     assert outs[1]["say"].startswith(f"{len(library.ENTRIES) - len(library.everything())} marchés prêts sur {len(library.ENTRIES)}. Dukascopy")
     r = web.post("/api/library/gather/stop").json()
     assert r["state"] == "stopped" and r["job"] is None and library.gathering() == "stopped"

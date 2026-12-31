@@ -495,7 +495,7 @@ def gathering(state: str | None = None) -> str | None:
         return None
 
 
-AGAIN = 900  # seconds before a source that was busy is asked again, doubled up to an hour while it still gives nothing
+AGAIN = 2100  # seconds before a source that was busy is asked again, an hour if it still gives nothing. Measured on 31/12/2026: Dukascopy stays closed about half an hour
 TRIES = 3    # a market that fails for another reason is asked again twice, then left for the button
 _failed: dict[str, int] = {}
 _pause = 0
