@@ -37,6 +37,9 @@ jobs:
       - if: runner.os == 'Windows'
         shell: powershell
         run: |
+          # like a new PC: without the Microsoft files that other programs leave behind
+          foreach ($f in 'msvcp140.dll', 'vcomp140.dll') { $p = "$env:SystemRoot\System32\$f"; if (Test-Path $p) { takeown /f $p | Out-Null; icacls $p /grant "*S-1-5-32-544:F" | Out-Null; Rename-Item $p "$f.away" } }
+          if (Test-Path "$env:SystemRoot\System32\msvcp140.dll") { throw 'still there' }
           $env:OPENTERMINAL_FILES = "file://$PWD\release"
           Get-Content release\install.ps1 -Raw | Invoke-Expression
       - name: The installed terminal answers

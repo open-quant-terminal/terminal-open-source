@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "terminal-open-source"
-version = "0.1.3"
+version = "0.1.4"
 description = "Local quantitative research terminal: data, charts, backtests, optimisation, paper trading"
 readme = "README.md"
 requires-python = ">=3.11"
@@ -12,6 +12,8 @@ license = "MIT"
 dependencies = ["numpy", "pandas>=2.2", "numba", "scipy", "scikit-learn", "optuna>=4", "cmaes", "TA-Lib>=0.8.4", "fastapi", "uvicorn",
   "httpx", "python-multipart", # Windows 11 refuses files too new for Microsoft to know them (Smart App Control): pyarrow 27 was, ten days after its release; 21 runs
   "pyarrow>=17,<22; sys_platform == 'win32' and python_version < '3.14'", "pyarrow; sys_platform != 'win32' or python_version >= '3.14'",
+  # numba and scikit-learn need Microsoft files that a new PC does not have
+  "msvc-runtime; sys_platform == 'win32' and python_version < '3.14'",
   "yfinance", "ccxt", "mcp", "websockets>=13"]
 
 [project.optional-dependencies]

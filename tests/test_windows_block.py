@@ -1,9 +1,11 @@
 """Windows 11 refuses compiled files it does not know (Smart App Control)."""
 import builtins
+import os
 import sys
 
 import pytest
 
+import openterminal
 from openterminal import __main__ as start
 
 
@@ -38,6 +40,12 @@ def test_the_number_is_enough():
     outer = ImportError("lib")
     outer.__cause__ = e
     assert start.blocked(outer) and not start.blocked(ImportError("lib"))
+
+
+def test_the_microsoft_files_come_with_the_terminal(tmp_path):
+    assert openterminal.microsoft_files(str(tmp_path)) == []  # absent: no failure, Windows may have its own
+    if os.name == "nt" and sys.version_info < (3, 14):
+        assert openterminal.microsoft_files() == ["msvcp140.dll", "vcomp140.dll"]
 
 
 def test_the_assistant_command_uses_python_itself():
