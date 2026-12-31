@@ -7,7 +7,7 @@ import { looked } from './Backtest'
 import { Net } from './Net'
 import { ink } from './design'
 import { Bar, Choose, Desk, Empty, Field, Group, Old, Tile, useJob } from './Kit'
-import { english, plain, tr } from './lang'
+import { english, lang, plain, tr } from './lang'
 import { Bars, Bell, Lines, type Bins } from './Plots'
 
 export type Say = { text: string; template: string; values: Record<string, number | string | null> }
@@ -45,15 +45,18 @@ function Drawing({ d }: { d: Draw }) {
   return <Empty>Pas assez de données.</Empty>
 }
 
-/** The three verdicts side by side, each with what it asks for and where the strategy stands. The one that applies is lit. */
+/** Four rules, each with its own verdict. The verdict of the strategy is the lowest of the four, as the server decides it. */
 function Sheet({ trials, by, got, caution, tries, opened }: { trials: Room['trials']; by: Map<string, Trial>; got?: Judged['verdict']['id']; caution: string; tries: number; opened?: boolean }) {
-  const key = trials.filter(t => t.key), rest = trials.filter(t => !t.key), n = (l: typeof trials, s: State) => l.filter(t => by.get(t.id)?.state === s).length, done = got != null
-  const row = (name: string, value: string, met: boolean, bad = false) => <li key={name} className={!done ? '' : bad ? met ? 'down' : '' : met ? 'up' : 'down'}><i>{!done ? '–' : bad ? met ? '×' : '–' : met ? '✓' : '×'}</i><span>{name}</span><b>{done ? value : ''}</b></li>
-  const box = (id: Judged['verdict']['id'], name: string, how: string, body: React.ReactNode) => <section className={got === id ? 'lit' : ''} style={{ '--c': `var(--${SEAL[id]})` } as React.CSSProperties}><h3>{name}<small>{got === id ? 'ton résultat' : how}</small></h3>{body}</section>
-  return <><div className="cz-court">
-    {box('fail', 'Échec', 'un seul suffit', <ul>{row(tr('1 épreuve clé ratée'), String(n(key, 'fail')), n(key, 'fail') > 0, true)}{row(tr('3 autres épreuves ratées'), String(n(rest, 'fail')), n(rest, 'fail') >= 3, true)}</ul>)}
-    {box('doubt', 'Doute', 'entre les deux', <p>{opened || !done ? "Ni Échec, ni Good : il manque une preuve, ou il reste trop de doutes." : 'La période jamais vue est fermée. Tant qu\'elle le reste, Doute est le mieux possible.'}</p>)}
-    {box('good', 'Good', 'il faut tout', <ul>{row(`${key.length} ${tr('épreuves clés réussies')}`, `${n(key, 'pass')} / ${key.length}`, n(key, 'pass') === key.length)}{row(tr('Aucune épreuve ratée'), String(n(trials, 'fail')), !n(trials, 'fail'))}{row(tr('2 doutes au plus'), String(n(trials, 'doubt')), n(trials, 'doubt') <= 2)}{row(tr('Période jamais vue ouverte'), tr(opened ? 'oui' : 'non'), !!opened)}</ul>)}</div>
+  const key = trials.filter(t => t.key), rest = trials.filter(t => !t.key), n = (l: typeof trials, s: State) => l.filter(t => by.get(t.id)?.state === s).length, done = got != null, WORD = { fail: ['Échec', 'down'], doubt: ['Doute', 'warn'], good: ['Good', 'up'] } as const
+  const missed = n(key, 'fail'), passed = n(key, 'pass'), others = n(rest, 'fail'), doubts = n(trials, 'doubt'), of = lang === 'fr' ? 'sur' : 'of'
+  const rows: [string, string, string, string, keyof typeof WORD][] = [
+    ['Épreuves clés réussies', `${key.length} ${of} ${key.length}`, tr('une ratée'), `${passed} ${of} ${key.length}`, missed ? 'fail' : passed === key.length ? 'good' : 'doubt'],
+    ['Autres épreuves ratées', tr('aucune'), tr('3 ou plus'), String(others), others >= 3 ? 'fail' : others ? 'doubt' : 'good'],
+    ['Épreuves en doute', tr('2 au plus'), '–', String(doubts), doubts <= 2 ? 'good' : 'doubt'],
+    ['Période jamais vue', tr('ouverte'), '–', tr(opened ? 'ouverte' : 'fermée'), opened ? 'good' : 'doubt']]
+  return <><table className="cz-rules"><thead><tr><th>Règle</th><th>Pour Good</th><th>Pour Échec</th><th>Toi</th><th>Avis</th></tr></thead>
+    <tbody>{rows.map(([k, good, bad, own, s]) => <tr key={k}><td>{k}</td><td>{good}</td><td>{bad}</td><td><b>{done ? own : '–'}</b></td><td className={done ? WORD[s][1] : ''}><b>{done ? WORD[s][0] : '–'}</b></td></tr>)}</tbody>
+    <tfoot><tr className={done ? WORD[got][1] : ''}><td colSpan={4}>Le verdict est l'avis le plus bas des quatre</td><td><b>{done ? WORD[got][0] : '–'}</b></td></tr></tfoot></table>
     <p className="cz-note">{tries < 2 ? <><b>Une seule version testée ?</b> <span>Sinon, écris leur nombre dans « Essais faits » : plus tu essaies, plus un coup de chance est probable.</span></> : caution}</p></>
 }
 

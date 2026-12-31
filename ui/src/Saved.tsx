@@ -1,4 +1,4 @@
-import { ArrowDown, ArrowUp, Bookmark, BookmarkCheck, Download, FolderInput, PencilRuler, Play, Search as Loupe, Trash2 } from 'lucide-react'
+import { ArrowDown, ArrowUp, Bookmark, BookmarkCheck, Download, FolderInput, PencilRuler, Play, Search as Loupe, StickyNote, Trash2 } from 'lucide-react'
 import { useEffect, useMemo, useState } from 'react'
 import { api, day, num, pct, rule, runJob, type Money, type Spec } from './api'
 import type { Ctx } from './App'
@@ -33,14 +33,14 @@ export function SaveDialog({ spec, close, c }: { spec: Spec; close: () => void; 
     <form onSubmit={e => { e.preventDefault(); put() }}><h1>{known ? 'Stratégie enregistrée' : 'Enregistrer la stratégie'}</h1>
       {from && <div className="choices">{([[true, `${tr('Remplacer')} « ${from.spec.name} »`, 'Les nouvelles règles prennent sa place'], [false, 'Garder les deux', "Une nouvelle ligne, l'ancienne reste"]] as const).map(([v, l, about]) => <button type="button" key={l} aria-pressed={over === v} onClick={() => { setOver(v); setName(v ? from.spec.name : free(from.spec.name)) }}><b>{l}</b><span>{about}</span></button>)}</div>}
       <label>Nom<input autoFocus value={name} maxLength={120} onChange={e => setName(e.target.value)} onFocus={e => e.target.select()} /></label>
-      <label>Note<textarea rows={3} maxLength={4000} value={note} placeholder="Pourquoi tu la gardes, ce qu'il reste à vérifier…" onChange={e => setNote(e.target.value)} /></label>
+      <label>Commentaire<textarea rows={3} maxLength={4000} value={note} placeholder="Pourquoi tu la gardes, ce qu'il reste à vérifier…" onChange={e => setNote(e.target.value)} /></label>
       {bad && <p className="warn">{bad}</p>}
       <footer><button type="button" onClick={close}>Annuler</button><button className="primary" disabled={busy || !name.trim()}>Enregistrer</button></footer></form></dialog>
 }
 
 const Curve = ({ v, big }: { v: number[]; big?: boolean }) => {
   const W = big ? 400 : 120, H = big ? 120 : 26, lo = Math.min(1, ...v), hi = Math.max(1, ...v), y = (x: number) => 3 + (hi - x) / (hi - lo || 1) * (H - 6), d = v.map((x, i) => `${i ? 'L' : 'M'}${(i / (v.length - 1 || 1) * W).toFixed(1)} ${y(x).toFixed(1)}`).join('')
-  return <svg className={'curve ' + tone(v.at(-1)! - 1)} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true"><path className="zero" d={`M0 ${y(1)}H${W}`} /><path d={d} /></svg>
+  return <svg className={'curve ' + tone(v.at(-1)! - 1)} viewBox={`0 0 ${W} ${H}`} preserveAspectRatio="none" aria-hidden="true">{big && v.length > 1 && <path className="area" d={`${d}L${W} ${H}L0 ${H}Z`} />}<path className="zero" d={`M0 ${y(1)}H${W}`} /><path d={d} /></svg>
 }
 
 const COLS = [['name', 'Nom'], ['dataset', 'Mesurée sur'], ['total_return', 'Rendement'], ['sharpe', 'Sharpe'], ['max_drawdown', 'Drawdown max'], ['profit_factor', 'Facteur de profit'], ['trades', 'Trades'], ['saved', 'Enregistrée le']] as const
@@ -81,19 +81,19 @@ export function Saved(c: Ctx) {
         <li><b>Crée une stratégie</b><span>En une phrase, ou avec les indicateurs de ton choix.</span><button onClick={() => c.go('strategies')}>Créer une stratégie</button></li>
         <li><b>Clique sur Enregistrer</b><span>Le bouton est en haut de tous les écrans, à côté du nom de la stratégie.</span></li>
         <li><b>Retrouve-la ici</b><span>Avec ses règles, tes notes et ses résultats sur le marché de ton choix.</span></li></ol></div>
-    : <div className="sx-page p-mine"><Tile name="Mes stratégies" area="a" note={String(rows.length)}>{!rows.length ? <Empty>Aucune stratégie ne correspond.</Empty> : <div className="cz-cards">{rows.map(x => { const f = x.measure, cells: [string, string, string?][] = [['Rendement', pct(f?.total_return), tone(f?.total_return)], ['Sharpe', num(f?.sharpe)], ['Drawdown', pct(f?.max_drawdown)], ['Trades', f?.trades == null ? '–' : num(f.trades, 0)]]
-          return <article key={x.spec.id} className={'cz-card cz-strat' + (x === on ? ' on' : '')} tabIndex={0} aria-label={x.spec.name} onClick={() => setPick(x.spec.id!)} onDoubleClick={() => open(x.spec)} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && setPick(x.spec.id!)}>
-            <div className="cz-top"><div><b title={x.spec.name}>{x.spec.name}</b><small>{(x.spec.long.length ? x.spec.long : x.spec.short).map(rule).join(', ')}</small></div></div>
+    : <div className="sx-page p-mine"><Tile name="Mes stratégies" area="a" note={String(rows.length)}>{!rows.length ? <Empty>Aucune stratégie ne correspond.</Empty> : <div className="cz-strats">{rows.map(x => { const f = x.measure, cells: [string, string, string?][] = [['Rendement', pct(f?.total_return), tone(f?.total_return)], ['Sharpe', num(f?.sharpe)], ['Drawdown max', pct(f?.max_drawdown)], ['Trades', f?.trades == null ? '–' : num(f.trades, 0)]]
+          return <article key={x.spec.id} className={'cz-strat' + (x === on ? ' on' : '')} tabIndex={0} aria-label={x.spec.name} onClick={() => setPick(x.spec.id!)} onDoubleClick={() => open(x.spec)} onKeyDown={e => e.key === 'Enter' && e.target === e.currentTarget && setPick(x.spec.id!)}>
+            <div className="cz-who"><b>{x.spec.name}</b><span>{(x.spec.long.length ? x.spec.long : x.spec.short).map(rule).join(', ')}</span><small>{[f ? title(f.dataset) : '', x.saved?.slice(0, 10) ?? ''].filter(Boolean).join(', ')}</small></div>
             {f?.error ? <p className="cz-none warn">{f.error}</p> : f?.curve ? <Curve v={f.curve} big /> : <p className="cz-none">Pas encore testée sur un marché</p>}
-            <dl className="cz-four">{cells.map(([k, v, cls]) => <div key={k}><dt>{k}</dt><dd className={cls}>{v}</dd></div>)}</dl>
-            <div className="cz-foot"><span>{[f ? title(f.dataset) : '', x.saved?.slice(0, 10) ?? ''].filter(Boolean).join(', ')}</span><button onClick={e => { e.stopPropagation(); open(x.spec) }}>Ouvrir</button></div></article> })}</div>}</Tile>
+            <dl>{cells.map(([k, v, cls]) => <div key={k}><dt>{k}</dt><dd className={cls}>{v}</dd></div>)}</dl>
+            <footer>{x.note.trim() ? <p><StickyNote size={13} /><q>{[[x.note.trim()]]/* nested so that the user's words are neither translated nor changed */}</q></p> : <button className="cz-add" onClick={e => { e.stopPropagation(); c.save(x.spec) }}><StickyNote size={13} />Ajouter un commentaire</button>}<button onClick={e => { e.stopPropagation(); open(x.spec) }}>Ouvrir</button></footer></article> })}</div>}</Tile>
       {on && <Tile name="Fiche" area="b" cls="pad" note={family(on.spec.family)}><div className="mine-card" key={on.spec.id}><h1>{on.spec.name}</h1>
         <div className="finish"><button className="primary" onClick={() => open(on.spec)}>Ouvrir le backtest</button><button onClick={() => c.edit(on.spec)}><PencilRuler size={13} />Modifier les règles</button><button onClick={() => c.save(on.spec)}>Renommer</button><button onClick={() => send([on])}>Exporter</button><Drop name={on.spec.name} run={() => drop(on).catch(c.fail)} /></div>
         {m?.curve && <><Curve v={m.curve} big /><dl className="facts"><div><dt>Rendement</dt><dd className={tone(m.total_return)}>{pct(m.total_return)}</dd></div><div><dt>Sharpe</dt><dd>{num(m.sharpe)}</dd></div><div><dt>Drawdown max</dt><dd>{pct(m.max_drawdown)}</dd></div><div><dt>Facteur de profit</dt><dd>{num(m.profit_factor)}</dd></div><div><dt>Gagnants</dt><dd>{pct(m.win_rate)}</dd></div><div><dt>Trades</dt><dd>{m.trades}</dd></div></dl>
           <p className="muted">{`${title(m.dataset)}, ${tr('du')} ${m.start?.slice(0, 10)} ${lang === 'fr' ? 'au' : 'to'} ${m.end?.slice(0, 10)}. ${tr('La période jamais vue reste à part.')}`}</p></>}
         {!m && <p className="muted">Pas encore mesurée : clique sur « Tester toutes sur ce marché ».</p>}
         <h2 className="sub">Règles</h2><Rules spec={on.spec} />
-        <h2 className="sub">Note</h2><Note k={on} fail={c.fail} />{on.saved && <p className="muted">{`${tr('Enregistrée le')} ${day(on.saved)}`}</p>}</div></Tile>}</div>}
+        <h2 className="sub">Commentaire</h2><Note k={on} fail={c.fail} />{on.saved && <p className="muted">{`${tr('Enregistrée le')} ${day(on.saved)}`}</p>}</div></Tile>}</div>}
   </div>
 }
 

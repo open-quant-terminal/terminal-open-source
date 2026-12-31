@@ -33,18 +33,15 @@ export function Season(c: Ctx) {
     </div>}</div>
 }
 
-/** Every case as a box, tinted by its average. Under them, the one picked: what it earns and what it has to pass. */
+/** Every case as a box, tinted by its average. Under them, one line about the one picked. */
 function Habits({ table, cells, level, shut, say }: { table: string; cells: Cell[]; level: number; shut: boolean; say: (v: number) => string }) {
   const [at, setAt] = useState<number>(), name = (k: number) => { const n = label(table, k); return n[0].toUpperCase() + n.slice(1) }
   const order: Cell['verdict'][] = ['kept', 'past', 'costs', 'unstable', 'luck', 'few', 'rest'], x = cells.find(c => c.key === at) ?? [...cells].sort((a, b) => order.indexOf(a.verdict) - order.indexOf(b.verdict) || (a.p_all ?? 1) - (b.p_all ?? 1))[0]
   if (!x) return <Empty>Pas assez de données.</Empty>
-  const [word, cls, why] = VERDICT[x.verdict], few = x.verdict === 'few' || x.verdict === 'rest', yes = (ok: boolean | null, v = ''): [string, string] => ok == null ? ['–', ''] : [`${tr(ok ? 'oui' : 'non')}${v ? `, ${v}` : ''}`, ok ? 'up' : 'down']
-  const tests: [string, string, [string, string]][] = [['Hors hasard', "Chance qu'un écart pareil vienne du hasard, vu le nombre de cases. Il faut moins de 5%.", yes(few || x.p_all == null ? null : x.p_all <= level, x.p_all == null ? '' : `${tr('hasard')} ${pct(x.p_all, x.p_all < .1 ? 1 : 0)}`)], ['Paie les frais', 'Résultat moyen sur le passé, dans le sens choisi, frais déduits', yes(few ? null : x.net > 0, say(x.net))], ['Stable', 'Même sens dans les deux moitiés du passé', yes(few ? null : x.stable ?? null)], ['Tient ensuite', 'Le même pari, frais déduits, sur la période gardée de côté', shut && x.verdict !== 'rest' ? [tr('fermé'), ''] : yes(x.verdict === 'rest' || x.unseen_net == null ? null : x.unseen_net > 0, x.unseen_net == null ? '' : say(x.unseen_net))]]
+  const [word, cls, why] = VERDICT[x.verdict]
   const top = Math.max(...cells.map(c => Math.abs(c.mean)), 1e-9), tight = cells.length > 12, across: Record<string, number> = { hour: 8, day: 8, trading_day: 8, month: 6 }
-  const facts: [string, string, string, string?][] = [['Jours comptés', num(x.n, 0), ''], ['Finit en hausse', pct(x.hit, 0), ''], ['Moyenne probable', `${say(x.low)} ${tr('à')} ${say(x.high)}`, '', 'La vraie moyenne est dans cette fourchette 95 fois sur 100'], ...tests.map(([k, t, [v, c]]): [string, string, string, string] => [k, v, c, t])]
   return <><div className={'cz-cal' + (tight ? ' tight' : '')} role="listbox" aria-label="Case par case" style={{ '--n': across[table] ?? cells.length } as CSSProperties}>{cells.map(c => { const held = c.verdict === 'kept' || c.verdict === 'past'; return <button key={c.key} role="option" aria-selected={c === x} className={held ? 'held' : ''} title={tr(VERDICT[c.verdict][0])} style={{ '--c': `var(${c.mean >= 0 ? '--up' : '--down'})`, '--k': `${Math.round(Math.abs(c.mean) / top * 34) + 3}%` } as CSSProperties} onClick={() => setAt(c.key)}><b>{name(c.key)}</b><span>{say(c.mean)}</span>{!tight && <small>{VERDICT[c.verdict][0]}</small>}</button> })}</div>
-    <div className="cz-told"><b>{name(x.key)}</b><b className={cls}>{word}</b><span>{why}</span></div>
-    <dl className="cz-boxes cz-tests">{facts.map(([k, v, cls, t]) => <div key={k} title={t && tr(t)}><dt>{k}</dt><dd className={cls}>{v}</dd></div>)}</dl></>
+    <div className="cz-told" title={tr(why)}><b>{name(x.key)}</b><b className={cls}>{word}</b><small>{`${num(x.n, 0)} ${tr('jours, en hausse')} ${pct(x.hit, 0)} ${tr('du temps')}`}{!shut && x.unseen_net != null && `. ${tr('Sur la période jamais vue')} ${say(x.unseen_net)}`}</small></div></>
 }
 const EACH: Record<string, string> = { weekday: 'Jour par jour', hour: 'Heure par heure', month: 'Mois par mois', session: 'Séance par séance' }
 /** Average year, the range between years, and the current one. */
