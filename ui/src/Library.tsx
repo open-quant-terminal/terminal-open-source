@@ -9,16 +9,18 @@ import { tr } from './lang'
 type Held = { name: string; tf: string; bars: number; start: string; end: string }
 type Market = { id: string; family: string; label: string; source: string; connector: string; symbol: string; instrument: string; instrument_label: string; since: string; depth: { tf: string; from: string }[]; tf: string; delay: string; live: boolean; terms: string; page: string; best: string; starter: boolean; stored: Held[]; note: string }
 type Shelf = { families: { id: string; label: string; count: number }[]; markets: Market[]; starter: string[]; stored: number; say: string }
-type Line = { id: string; label: string; tf: string; share?: number; ok?: boolean; error?: string; bars?: number; name?: string }
+type Line = { id: string; label: string; tf: string; share?: number; ok?: boolean; error?: string; bars?: number; name?: string; busy?: boolean }
 type Pack = { ready: number; total: number; markets: Line[]; say: string }
 
 const span = (from: string) => { const y = (Date.now() - Date.parse(from)) / 31557600000; return y >= 1.5 ? `${Math.floor(y + .1)} ${tr('ans')}` : `${Math.max(1, Math.round(y * 365))} ${tr('jours')}` }
+type Waiting = { job: string | null; state: string | null }
 const TOP = 40   // years that fill the bar
 
 /** The download of the free markets, seen from every screen. The first real market replaces the invented one. */
 export function Gather({ c }: { c: Ctx }) {
   const job = useJob<Pack>('gather', () => {}), v = (job.run as any)?.live as Pack | undefined, n = v?.markets.filter(m => m.ok != null).length ?? 0, step = Math.floor(n / 5), first = v?.markets.find(m => m.ok && m.name?.startsWith('binancearchive_BTC'))?.name
-  useEffect(() => { api<{ job: string | null }>('/library/gather').then(r => { if (r.job) adopt('gather', r.job) }).catch(() => {}) }, [])
+  // A busy source is left alone for a while, then the server goes on by itself: the screen has to find that new part.
+  useEffect(() => { if (job.busy) return; const look = () => api<Waiting>('/library/gather').then(r => { if (r.job) adopt('gather', r.job) }).catch(() => {}); look(); const id = setInterval(look, 60000); return () => clearInterval(id) }, [job.busy])
   useEffect(() => { if (step || job.result) { c.reload().then(loadFeeds).catch(() => {}) } }, [step, job.result])
   useEffect(() => { if (first && c.dataset.startsWith('demo_')) c.reload(first).then(loadFeeds).catch(() => {}) }, [first])
   return job.busy && v ? <button className="gather" title={tr('Ouvrir la bibliothèque')} onClick={() => c.go('data')}><i><u style={{ width: `${(v.total ? n / v.total : 0) * 100}%` }} /></i>{`${tr('Marchés gratuits')} ${n} / ${v.total}`}</button> : null
@@ -26,21 +28,22 @@ export function Gather({ c }: { c: Ctx }) {
 
 /** Free markets, by family: what each one really is, how far it goes back, what is already here. */
 export function Library(c: Ctx) {
-  const [lib, setLib] = useState<Shelf>(), [family, setFamily] = useState('futures'), [q, setQ] = useState(''), [tfs, setTfs] = useState<Record<string, string>>({}), [bad, setBad] = useState('')
+  const [lib, setLib] = useState<Shelf>(), [family, setFamily] = useState('futures'), [q, setQ] = useState(''), [tfs, setTfs] = useState<Record<string, string>>({}), [bad, setBad] = useState(''), [rest, setRest] = useState(false)
   const load = () => api<Shelf>('/library/markets').then(setLib).catch(e => setBad(e.message))
   const job = useJob<Pack>('library', e => setBad((e as Error).message)), all = useJob<Pack>('gather', e => setBad((e as Error).message)), view = ((all.busy ? all.run : job.run) as any)?.live as Pack | undefined, done = job.result ?? all.result, came = all.busy ? view?.ready ?? 0 : 0
   useEffect(() => { load() }, [])
+  useEffect(() => { if (all.busy) setRest(false); else api<Waiting>('/library/gather').then(r => setRest(!r.job && r.state === 'on')).catch(() => {}) }, [all.busy])
   useEffect(() => { if (came) load() }, [came])
   useEffect(() => { if (done) { load(); loadFeeds().catch(() => {}); c.reload().catch(c.fail) } }, [done])
   const rows = useMemo(() => { const w = q.toLowerCase().split(/\s+/).filter(Boolean); return lib?.markets.filter(m => w.length ? w.every(x => `${m.label} ${tr(m.label)} ${m.symbol} ${m.source} ${m.instrument_label}`.toLowerCase().includes(x)) : m.family === family) ?? [] }, [lib, family, q])
   if (!lib) return <Tile name="Bibliothèque gratuite" area="b" cls="pad">{bad ? <div className="answer"><b>Bibliothèque indisponible</b><span>{bad}</span><button onClick={load}>Réessayer</button></div> : <Empty>Lecture de la bibliothèque…</Empty>}</Tile>
   const total = lib.markets.length, held = lib.markets.filter(m => m.stored.some(x => x.tf === m.tf)).length, sources = [...new Set(lib.markets.map(m => m.source))], of = (m: Market) => tfs[m.id] ?? m.tf, run = (ids: string[]) => { setBad(''); job.start('/jobs/library', { ids }) }
-  const now = (m: Market) => job.busy || all.busy ? view?.markets.find(x => x.id === m.id) : undefined, failed = (m: Market) => done?.markets.find(x => x.id === m.id && x.ok === false)
+  const now = (m: Market) => job.busy || all.busy ? view?.markets.find(x => x.id === m.id) : undefined, failed = (m: Market) => done?.markets.find(x => x.id === m.id && x.ok === false && !(rest && x.busy))
   return <Tile name="Bibliothèque gratuite" area="b" note={`${lib.markets.length} ${tr('marchés sans compte ni clé')}`}><div className="lib">
-    <section className="lib-pack"><div><b>Toutes les données gratuites</b><p>{all.busy ? 'Tu peux déjà lancer des backtests pendant le téléchargement.' : held === total ? 'Tous les marchés gratuits sont sur ton ordinateur.' : 'Un clic charge tous les marchés de la liste. Compte moins d\'une heure, Dukascopy est le plus lent.'}</p></div>
+    <section className="lib-pack"><div><b>Toutes les données gratuites</b><p>{all.busy ? 'Tu peux déjà lancer des backtests pendant le téléchargement.' : held === total ? 'Tous les marchés gratuits sont sur ton ordinateur.' : rest ? 'Une source demande une pause. La suite se télécharge toute seule, tu n\'as rien à faire.' : 'Un clic charge tous les marchés de la liste, les plus utiles d\'abord. Le reste arrive en fond, compte quelques heures.'}</p></div>
       <ul>{sources.map(k => { const l = lib.markets.filter(m => m.source === k), n = l.filter(m => m.stored.some(x => x.tf === m.tf) || now(m)?.ok).length; return <li key={k} className={n === l.length ? 'here' : ''}><b>{k}</b><small>{`${n} / ${l.length}`}</small><i><u style={{ width: `${n / l.length * 100}%` }} /></i></li> })}</ul>
-      {all.busy ? <button onClick={all.stop}>Arrêter</button> : held < total ? <button className="primary" disabled={job.busy} onClick={() => all.start('/jobs/gather', {})}><Download size={14} />Tout télécharger</button> : <span className="lib-ok"><Check size={14} />Prêt</span>}</section>
-    {(bad || done && done.ready < done.total && !job.busy) && <p className="note down">{bad || done!.say}</p>}
+      {all.busy ? <button onClick={all.stop}>Arrêter</button> : rest && held < total ? <button onClick={() => api('/library/gather/stop', {}).then(() => setRest(false)).catch(e => setBad(e.message))}>Arrêter</button> : held < total ? <button className="primary" disabled={job.busy} onClick={() => all.start('/jobs/gather', {})}><Download size={14} />Tout télécharger</button> : <span className="lib-ok"><Check size={14} />Prêt</span>}</section>
+    {(bad || done && done.ready < done.total && !job.busy) && <p className={bad || !rest ? 'note down' : 'note'}>{bad || done!.say}</p>}
     <div className="lib-bar"><nav aria-label="Familles">{lib.families.map(f => <button key={f.id} aria-pressed={!q && family === f.id} onClick={() => { setQ(''); setFamily(f.id) }}>{f.label}<small>{f.count}</small></button>)}</nav>
       <label className="feed-search"><Search size={14} /><input type="search" aria-label="Chercher un marché" placeholder="Or, Nasdaq, EUR, Apple…" value={q} onChange={e => setQ(e.target.value)} /></label></div>
     <div className="lib-list"><table><thead><tr><th>Marché</th><th>Nature</th><th>Source</th><th>Historique disponible</th><th>Fraîcheur</th><th>Déjà chargé</th><th className="n">Unité</th><th /></tr></thead>

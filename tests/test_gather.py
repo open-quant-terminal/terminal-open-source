@@ -17,6 +17,8 @@ web = TestClient(api.app, base_url="http://127.0.0.1:8765")
 @pytest.fixture
 def home(tmp_path, monkeypatch):
     monkeypatch.setenv("OPENTERMINAL_HOME", str(tmp_path))
+    library._failed.clear()
+    monkeypatch.setattr(library, "_pause", 0)
     return tmp_path
 
 
@@ -41,7 +43,11 @@ def test_everything_comes_once_and_the_first_ones_first(home, monkeypatch):
     ids = library.everything()
     assert len(ids) == len(library.ENTRIES) and all(library.ENTRIES[i].start for i in ids[:6])
     out = library.gather(lambda *a, **k: None)
-    assert out["ready"] == out["total"] - 1 and library.gathering() == "done"
+    assert out["ready"] == out["total"] - 1 and out["again"] == library.AGAIN and library.gathering() == "on"
+    assert [s for c, s, _ in asked if c == "dukascopy"][:4] == ["EURUSD", "XAUUSD", "US100", "US500"]
+    assert "again" in library.gather(lambda *a, **k: None)  # a market that fails is asked three times, then left
+    assert "again" not in library.gather(lambda *a, **k: None) and library.gathering() == "done"
+    assert [s for _, s, _ in asked].count("GC=F") == 3
     assert {c for c, _, _ in asked} == {"yahoo", "dukascopy", "binancearchive", "crypto", "hyperliquid"}
     assert max(b for c, _, b in asked if c == "binancearchive") == 100_000
     assert library.everything() == ["yahoo|GC=F"]
@@ -139,6 +145,45 @@ def test_a_busy_source_is_left_alone_and_asked_again_later(home, monkeypatch):
     out = library.gather(lambda *a, **k: None)
     assert asked.count("dukascopy") == 1 and out["again"] == library.AGAIN and library.gathering() == "on"
     assert len(out["markets"]) == out["total"] and {i.split("|")[0] for i in library.everything()} == {"dukascopy"}
+
+
+def test_the_rest_comes_by_itself_after_each_pause(home, monkeypatch):
+    """The source gives eleven markets, then refuses, as Dukascopy does. Nobody touches anything until the last one."""
+    from openterminal import feeds
+    given, passes = [], []
+
+    def install(connector, symbol, tf, bars, ahead=None):
+        if connector == "dukascopy":
+            if len(given) == 11:
+                passes.append(list(given))
+                given.clear()
+                raise feeds.Busy("pause")
+            given.append(symbol)
+        return {"name": store(connector, symbol, tf, demo(symbol, tf, 50)), "bars": 50, "start": "", "end": ""}
+    monkeypatch.setattr(library, "install", install)
+    monkeypatch.setattr(library, "AGAIN", 0.05)
+    api.gather_free()
+    for _ in range(600):
+        if library.gathering() == "done":
+            break
+        threading.Event().wait(0.05)
+    assert library.gathering() == "done" and library.everything() == [] and len(passes) == 3
+    assert {"EURUSD", "XAUUSD", "US100", "US500", "GER40"} <= set(passes[0]) and "AAPLUSUSD" not in passes[0]
+
+
+def test_the_pauses_grow_and_can_be_stopped(home, monkeypatch):
+    from openterminal import feeds
+
+    def install(connector, symbol, tf, bars, ahead=None):
+        if connector == "dukascopy":
+            raise feeds.Busy("pause")
+        return {"name": store(connector, symbol, tf, demo(symbol, tf, 50)), "bars": 50, "start": "", "end": ""}
+    monkeypatch.setattr(library, "install", install)
+    outs = [library.gather(lambda *a, **k: None) for _ in range(4)]
+    assert [o["again"] for o in outs] == [900, 1800, 3600, 3600]
+    assert outs[1]["say"].startswith(f"{len(library.ENTRIES) - len(library.everything())} marchés prêts sur {len(library.ENTRIES)}. Dukascopy")
+    r = web.post("/api/library/gather/stop").json()
+    assert r["state"] == "stopped" and r["job"] is None and library.gathering() == "stopped"
 
 
 def test_foreign_prices_are_never_put_in_front_of_a_series(home, monkeypatch):

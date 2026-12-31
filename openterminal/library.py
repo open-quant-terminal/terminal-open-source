@@ -458,10 +458,15 @@ def split_id(i: str) -> tuple[str, str]:
     return base, tf or e.tf
 
 
+# Dukascopy refuses after about a thousand files, some eleven markets: those most people trade come first
+USEFUL = {f"dukascopy|{s}": k for k, s in enumerate(
+    "EURUSD XAUUSD US100 US500 GER40 GBPUSD USDJPY WTI US30 FRA40 XAGUSD GBPJPY EURJPY AUDUSD USDCAD USDCHF UK100 BRENT NATGAS US2000 EU50 JPN225".split())}
+
+
 def everything() -> list[str]:
-    """Every free market not stored yet, those that let someone start first: each source then goes on with its own list."""
+    """Every free market not stored yet, the most useful ones first: each source then goes on with its own list."""
     have = {(s["connector"], s["symbol"], s["tf"]) for n in data.names() if not n.startswith("paper-") and (s := connectors.origin(n))}
-    return sorted((i for i, e in ENTRIES.items() if (e.connector, e.symbol, e.tf) not in have), key=lambda i: not ENTRIES[i].start)
+    return sorted((i for i, e in ENTRIES.items() if (e.connector, e.symbol, e.tf) not in have), key=lambda i: (not ENTRIES[i].start, USEFUL.get(i, len(USEFUL))))
 
 
 def forget(name: str) -> None:
@@ -490,12 +495,19 @@ def gathering(state: str | None = None) -> str | None:
         return None
 
 
-AGAIN = 900  # seconds before a source that was busy is asked again
+AGAIN = 900  # seconds before a source that was busy is asked again, doubled up to an hour while it still gives nothing
+TRIES = 3    # a market that fails for another reason is asked again twice, then left for the button
+_failed: dict[str, int] = {}
+_pause = 0
 
 
 def gather(tell) -> dict:
     """Downloads every free market from its source to this computer. Stopped by the user, it stays stopped; cut by a closed terminal, it goes on at the next start."""
-    ids = everything()
+    global _pause
+    if gathering() != "on":  # asked by the user: everything gets a new chance
+        _failed.clear()
+        _pause = 0
+    ids = [i for i in everything() if _failed.get(i, 0) < TRIES]
     gathering("on")
     if not ids:
         gathering("done")
@@ -507,8 +519,15 @@ def gather(tell) -> dict:
     except BaseException:  # the user pressed stop
         gathering("stopped")
         raise
-    if any(m.get("busy") for m in out["markets"]):
-        return {**out, "again": AGAIN, "say": f"{out['ready']} marchés prêts sur {out['total']}. Dukascopy demande une pause, la suite reprend toute seule dans {AGAIN // 60} minutes."}
+    busy = [m for m in out["markets"] if m.get("busy")]
+    for m in out["markets"]:
+        if not m["ok"] and not m.get("busy"):
+            _failed[m["id"]] = _failed.get(m["id"], 0) + 1
+    if busy or any(0 < _failed.get(m["id"], 0) < TRIES for m in out["markets"] if not m["ok"]):
+        source = busy[0]["source"] if busy else ""
+        _pause = min(3600, _pause * 2) if _pause and busy and not any(m["ok"] and m["source"] == source for m in out["markets"]) else AGAIN
+        why = f"{source} demande une pause" if busy else "Une source n'a pas répondu"
+        return {**out, "again": _pause, "say": f"{len(ENTRIES) - len(everything())} marchés prêts sur {len(ENTRIES)}. {why}, la suite reprend toute seule dans {_pause // 60} minutes."}
     gathering("done")
     return out
 

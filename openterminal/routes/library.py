@@ -41,6 +41,14 @@ def gathering():
     return {"job": job, "state": library.gathering(), "missing": len(library.everything())}
 
 
+@router.post("/api/library/gather/stop")
+def stop_waiting():
+    """Between two parts of the download nothing runs: this keeps the next one from starting."""
+    if library.gathering() == "on":
+        library.gathering("stopped")
+    return gathering()
+
+
 @router.get("/api/library/align")
 def align(a: str, b: str):
     return Reply(library.align(a, b))

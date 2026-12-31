@@ -2311,6 +2311,8 @@ export const SERVER_RULES: [RegExp, string][] = [
   [new RegExp("^(.+?) n'est pas dans la bibliothèque\\. Choisis un marché de la liste\\.$"), "$1 is not in the library. Choose a market from the list."],
   [new RegExp("^(.+?) n'existe pas en (.+?) chez cette source\\.$"), "$1 does not exist in $2 at this source."],
   [new RegExp("^La source ne répond pas \\((.+?)\\)\\. Réessaie plus tard\\.$"), "The source does not answer ($1). Try again later."],
+  [new RegExp("^(.+?) marchés prêts sur (.+?)\\. (.+?) demande une pause, la suite reprend toute seule dans (.+?) minutes\\.$"), "$1 markets ready out of $2. $3 asks for a pause, the rest starts again by itself in $4 minutes."],
+  [new RegExp("^(.+?) marchés prêts sur (.+?)\\. Une source n'a pas répondu, la suite reprend toute seule dans (.+?) minutes\\.$"), "$1 markets ready out of $2. A source did not answer, the rest starts again by itself in $3 minutes."],
   [new RegExp("^(.+?) marchés prêts sur (.+?)\\.$"), "$1 markets ready out of $2."],
   [new RegExp("^(.+?) marchés prêts sur (.+?)\\. Relance les autres dans quelques minutes, ce qui est déjà lu est gardé\\.$"), "$1 markets ready out of $2. Start the others again in a few minutes, what was already read is kept."],
   [new RegExp("^La seconde série est datée (.+?) h trop tard par rapport à la première\\.$"), "The second series is stamped $1 h too late compared with the first."],
