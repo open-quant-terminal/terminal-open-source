@@ -61,3 +61,11 @@ def make_bars(rows):
     a = np.array(rows, float)
     return pd.DataFrame({"timestamp": pd.date_range("2025-01-01", periods=len(a), freq="1h", tz="UTC"),
                          "open": a[:, 0], "high": a[:, 1], "low": a[:, 2], "close": a[:, 3], "volume": 1.0})
+
+
+def pytest_collection_modifyitems(config, items):
+    """TEST_PART=2/4 runs the second quarter only: the checks on GitHub share the work between several machines."""
+    part = os.environ.get("TEST_PART")
+    if part:
+        k, n = map(int, part.split("/"))
+        items[:] = items[k - 1::n]

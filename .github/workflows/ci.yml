@@ -5,12 +5,13 @@ permissions:
 jobs:
   test:
     runs-on: ${{ matrix.os }}
-    env: { NUMBA_NUM_THREADS: "1" }
+    env: { NUMBA_NUM_THREADS: "1", TEST_PART: "${{ matrix.part }}/4" }
     strategy:
       fail-fast: false
       matrix:  # a Mac costs ten times the minutes while the repository is private
         os: ${{ fromJSON(github.event.repository.private && '["ubuntu-latest", "windows-latest"]' || '["ubuntu-latest", "macos-latest", "windows-latest"]') }}
         python: ["3.11", "3.13"]
+        part: [1, 2, 3, 4]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
