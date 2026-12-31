@@ -5,6 +5,7 @@ They know nothing of the exporter: they read its text. The broker fills like the
 from __future__ import annotations
 
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -251,7 +252,9 @@ void load(const char *path) { FILE *f = fopen(path, "r"); Row r; while (fscanf(f
 """
 
 MQL = COMMON + r"""
-typedef long long datetime; typedef unsigned long long ulong; typedef unsigned int uint;
+typedef long long datetime; typedef unsigned long long mql_ulong; typedef unsigned int mql_uint;
+#define ulong mql_ulong  // Linux already has these names, with another size
+#define uint mql_uint
 struct MqlRates { datetime time; double open, high, low, close; long long tick_volume, real_volume; };
 struct MqlDateTime { int year, mon, day, hour, min, sec, day_of_week, day_of_year; };
 void ZeroMemory(MqlDateTime &d) { d = MqlDateTime(); }
@@ -381,7 +384,8 @@ def ninja_to_cpp(text: str) -> str:
 
 
 def compiler() -> str | None:
-    return shutil.which("clang++") or shutil.which("g++")
+    """None on Windows: the stand-ins need the time zones of Linux and Mac. The exported text is the same everywhere, so it is judged there."""
+    return None if os.name == "nt" else shutil.which("clang++") or shutil.which("g++")
 
 
 def run_cpp(cpp: str, df, folder: Path, live: bool = False) -> tuple[list[tuple], int]:
