@@ -1,17 +1,19 @@
 <div align="center">
   <img src="docs/images/logo.svg" width="72" alt="">
   <h1>Terminal Open Source</h1>
-  <p><b>Un terminal de recherche quantitative, gratuit et modifiable.</b><br>Teste tes stratégies sur ton ordinateur, avec tes données, et garde tout chez toi.</p>
+  <p><b>Le terminal de recherche que tu peux ouvrir, comprendre et modifier.</b><br>Gratuit. Il tourne sur ton ordinateur, et ton travail y reste.</p>
   <img alt="Licence MIT" src="https://img.shields.io/badge/licence-MIT-F4F0E4?style=flat-square">
   <img alt="Python 3.11 ou plus" src="https://img.shields.io/badge/python-3.11%2B-F4F0E4?style=flat-square">
   <img alt="Windows, Mac, Linux" src="https://img.shields.io/badge/Windows%20%7C%20Mac%20%7C%20Linux-F4F0E4?style=flat-square">
   <img alt="Français et anglais" src="https://img.shields.io/badge/fran%C3%A7ais%20%7C%20english-F4F0E4?style=flat-square">
-  <p><a href="#installer">Installer</a> &nbsp; <a href="docs/FONCTIONS.md">Fonctions</a> &nbsp; <a href="docs/METHODE.md">Méthode</a> &nbsp; <a href="docs/CONNEXIONS.md">Données</a> &nbsp; <a href="CONTRIBUTING.md">Contribuer</a> &nbsp; <a href="README.en.md">English</a></p>
+  <p><a href="#installer">Installer</a> &nbsp; <a href="docs/FONCTIONS.md">Fonctions</a> &nbsp; <a href="docs/METHODE.md">Méthode</a> &nbsp; <a href="docs/CONNEXIONS.md">Données</a> &nbsp; <a href="https://discord.gg/wunCbSAaU">Discord</a> &nbsp; <a href="README.en.md">English</a></p>
 </div>
 
 <img src="docs/images/backtest.jpg" alt="L'écran de backtest">
 
-Des terminaux de trading se vendent plusieurs milliers d'euros. Celui-ci est gratuit, son code est ouvert, et tu peux vérifier chaque calcul. Pas de compte à créer, pas de version payante, pas de serveur qui garde tes stratégies.
+Tu as une idée de trading. Est-ce qu'elle tient, ou est-ce que tu as juste eu de la chance sur trois mois de graphique ? Pour répondre sérieusement, il faut des données propres, des frais réalistes et des tests qui cherchent à te donner tort. Les outils qui font ça se vendent souvent plusieurs milliers d'euros.
+
+Celui-ci est gratuit et son code est ouvert. Tu écris ton idée en une phrase, tu la testes, et si un chiffre te paraît bizarre, tu peux aller lire comment il est calculé.
 
 ## Installer
 
@@ -25,66 +27,85 @@ irm https://github.com/open-quant-terminal/terminal-open-source/releases/latest/
 curl -fsSL https://github.com/open-quant-terminal/terminal-open-source/releases/latest/download/install.sh | sh
 ```
 
-Rien à préparer avant : ni Python, ni git, ni mot de passe administrateur. Compte environ 700 Mo. Le terminal s'ouvre dans ton navigateur et télécharge ses premiers marchés gratuits.
+Colle la ligne de ton système et laisse faire. Tu n'as ni Python ni mot de passe administrateur à prévoir, compte juste 700 Mo. Le terminal s'ouvre dans ton navigateur, et les premiers marchés gratuits arrivent en moins d'une minute avec une bonne connexion.
 
-Mise à jour, désinstallation et installation depuis le code : [docs/INSTALLATION.md](docs/INSTALLATION.md).
+Pour mettre à jour, désinstaller ou partir du code, tout est dans le [guide d'installation](docs/INSTALLATION.md).
 
 ## Ce que tu peux faire
 
-| | |
-|---|---|
-| **Créer une stratégie** | Par une phrase, avec des menus ou en assemblant des indicateurs. Plus de 2800 indicateurs et figures, 1000 stratégies d'exemple. |
-| **La tester** | Frais, glissement, stops et objectifs. 30% de l'historique reste caché, tu l'ouvres une seule fois à la fin. |
-| **Savoir si elle tient** | Douze épreuves, Monte-Carlo, régimes de marché, 13 moteurs d'optimisation, walk-forward. |
-| **Viser une prop firm** | 404 comptes de 24 firmes avec leurs règles. Le terminal cherche des stratégies et mesure leur réussite sur des jours jamais vus. |
-| **Suivre les marchés** | Graphiques, macro officielle, saisonnalité, order flow, options, corrélations. |
-| **La faire tourner** | Argent fictif en direct, compte de démonstration Alpaca ou OANDA, alertes Telegram et Discord. |
-| **L'emporter** | Export en Python, Pine Script, MQL5 et NinjaScript. |
-| **Brancher tes données** | 117 marchés sans compte, 77 plateformes crypto, brokers, fournisseurs de données, fichiers CSV. |
-| **Travailler avec une IA** | Claude, Codex ou un modèle local peut lire ton écran et lancer des tests. C'est en option. |
-
-La liste complète est dans [docs/FONCTIONS.md](docs/FONCTIONS.md).
-
 <table>
   <tr>
-    <td width="50%"><img src="docs/images/verdict.jpg" alt="Le verdict"><br><b>Le verdict</b><br>Douze épreuves, avec des règles écrites avant le test.</td>
-    <td width="50%"><img src="docs/images/prop.jpg" alt="La prop firm"><br><b>La prop firm</b><br>Des milliers de comptes simulés, jour par jour.</td>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/pencil-line.svg" width="40" alt=""><br><br><b>Créer</b><br>Écris ton idée en une phrase, ou assemble-la avec plus de 2800 indicateurs et figures. 1000 stratégies d'exemple pour démarrer.<br><br></td>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/chart-line.svg" width="40" alt=""><br><br><b>Tester</b><br>Spread, glissement, commission et nuits sont comptés d'office. 30% de l'historique reste caché jusqu'à ce que tu décides de l'ouvrir.<br><br></td>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/shield-check.svg" width="40" alt=""><br><br><b>Vérifier</b><br>Douze épreuves, Monte-Carlo, régimes de marché, walk-forward et 13 moteurs d'optimisation pour voir si ça tient.<br><br></td>
   </tr>
+  <tr></tr>
   <tr>
-    <td width="50%"><img src="docs/images/macro.jpg" alt="La macro"><br><b>La macro</b><br>Taux, inflation, emploi et liquidité, aux sources officielles.</td>
-    <td width="50%"><img src="docs/images/trades.jpg" alt="Trade par trade"><br><b>Trade par trade</b><br>Où le stop est trop large, où le gain a été rendu.</td>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/trophy.svg" width="40" alt=""><br><br><b>Viser une prop firm</b><br>404 comptes de 24 firmes, avec leurs règles. Le terminal génère des stratégies et les juge sur des jours jamais vus.<br><br></td>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/globe.svg" width="40" alt=""><br><br><b>Suivre les marchés</b><br>Graphiques, macro officielle, saisonnalité, carnet d'ordres, options et corrélations.<br><br></td>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/radio.svg" width="40" alt=""><br><br><b>La faire tourner</b><br>En direct, avec de l'argent fictif. Tu peux connecter plein de plateformes, dont cTrader, TradeLocker, Capital.com, Tradovate et 77 plateformes crypto.<br><br></td>
+  </tr>
+  <tr></tr>
+  <tr>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/file-code.svg" width="40" alt=""><br><br><b>L'exporter</b><br>Ta stratégie ressort en Python, Pine Script, MQL5 ou NinjaScript.<br><br></td>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/plug.svg" width="40" alt=""><br><br><b>Brancher tes données</b><br>117 marchés sans créer de compte. Ajoute ton broker, ton fournisseur de données ou tes fichiers CSV.<br><br></td>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/bot.svg" width="40" alt=""><br><br><b>Ajouter une IA</b><br>Si tu veux. Elle lit ton écran et lance des tests, et un modèle qui tourne chez toi convient aussi.<br><br></td>
   </tr>
 </table>
 
-<sub>Captures faites avec une stratégie d'exemple. Résultats simulés sur le passé, ils ne disent rien des résultats futurs.</sub>
+Le détail de chaque écran est dans [la liste des fonctions](docs/FONCTIONS.md), et l'état de chaque connexion dans [la page des données](docs/CONNEXIONS.md).
+
+## À quoi ça ressemble
+
+<table>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/create.jpg"><img src="docs/images/create.jpg" alt="Une phrase, une stratégie"></a><br><br><b>Une phrase, une stratégie</b><br>Tu écris ce que tu veux, le terminal en fait des règles claires. Tu les relis, puis tu testes.<br><br></td>
+    <td width="50%" valign="top"><a href="docs/images/generator.jpg"><img src="docs/images/generator.jpg" alt="Le générateur de stratégies"></a><br><br><b>Le générateur de stratégies</b><br>Il en fabrique 500 d'un coup, garde les meilleures et les rejoue sur des jours qu'elles n'ont jamais vus.<br><br></td>
+  </tr>
+  <tr></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/indicators.jpg"><img src="docs/images/indicators.jpg" alt="2842 indicateurs et figures"></a><br><br><b>2842 indicateurs et figures</b><br>Chacun est dessiné sur tes données, avec une explication simple. Un clic et il passe sur ton graphique.<br><br></td>
+    <td width="50%" valign="top"><a href="docs/images/prop.jpg"><img src="docs/images/prop.jpg" alt="Le simulateur de prop firm"></a><br><br><b>Le simulateur de prop firm</b><br>Des milliers de challenges rejoués jour par jour, avec les vraies règles du compte et la taille à prendre.<br><br></td>
+  </tr>
+  <tr></tr>
+  <tr>
+    <td width="50%" valign="top"><a href="docs/images/verdict.jpg"><img src="docs/images/verdict.jpg" alt="Le verdict"></a><br><br><b>Le verdict</b><br>Douze épreuves, et des règles fixées avant le test. Good, doute ou échec.<br><br></td>
+    <td width="50%" valign="top"><a href="docs/images/macro.jpg"><img src="docs/images/macro.jpg" alt="La macro"></a><br><br><b>La macro</b><br>Taux, inflation, emploi et liquidité, directement aux sources officielles.<br><br></td>
+  </tr>
+</table>
+
+<sub>Captures faites avec une stratégie d'exemple. Ces résultats sont simulés sur le passé et ne disent rien des résultats futurs.</sub>
 
 ## Ouvert, pour de vrai
 
-- **Licence MIT.** Tu peux lire le code, le modifier, le partager et l'utiliser dans tes projets.
-- **Tout tourne chez toi.** Tes stratégies, ton journal et tes réglages sont des fichiers sur ton ordinateur. Aucune mesure d'audience, aucun compte.
-- **Aucune fonction bloquée.** Il n'existe pas de version payante.
-- **Une amélioration profite à tous.** Tu la proposes, elle est relue, puis elle arrive chez tout le monde par le bouton de mise à jour.
+<table>
+  <tr>
+    <td width="50%" valign="top"><br><img src="docs/images/icons/scale.svg" width="40" alt=""><br><br><b>Licence MIT</b><br>Tu peux lire le code, le modifier, le partager et t'en servir dans tes propres projets.<br><br></td>
+    <td width="50%" valign="top"><br><img src="docs/images/icons/house.svg" width="40" alt=""><br><br><b>Tout reste chez toi</b><br>Stratégies, journal et réglages sont des fichiers sur ton ordinateur. Tu n'as pas de compte à créer et personne ne mesure ce que tu fais.<br><br></td>
+  </tr>
+  <tr></tr>
+  <tr>
+    <td width="50%" valign="top"><br><img src="docs/images/icons/lock-open.svg" width="40" alt=""><br><br><b>Aucune fonction bloquée</b><br>Il n'existe pas de version payante. Ce que tu vois, tu peux t'en servir.<br><br></td>
+    <td width="50%" valign="top"><br><img src="docs/images/icons/git-pull-request.svg" width="40" alt=""><br><br><b>On l'améliore ensemble</b><br>Tu proposes un changement, il est relu, puis il arrive chez tout le monde par le bouton de mise à jour.<br><br></td>
+  </tr>
+</table>
 
 ## Un backtest qui évite de te mentir
 
-Une décision prise à la clôture s'exécute à l'ouverture suivante. Si le stop et l'objectif tombent dans la même bougie, le stop compte en premier. Les frais du marché testé (spread, glissement, commission, nuits) sont comptés d'office, et le backtest montre la courbe brute et la courbe nette. Un second moteur, écrit à part, doit retrouver les mêmes trades.
+Quand une décision est prise à la clôture, l'ordre part à l'ouverture suivante. Si le stop et l'objectif tombent dans la même bougie, le stop compte en premier. Tu vois la courbe brute à côté de la courbe après frais, et un second moteur, écrit à part, doit retrouver les mêmes trades.
 
-Les stratégies fournies n'ont pas d'avantage démontré : ce sont des bases de travail. Les règles et les limites connues sont dans [docs/METHODE.md](docs/METHODE.md).
+Les stratégies fournies sont des bases de travail, aucune n'a d'avantage démontré. Les règles et les limites connues sont écrites dans [la méthode](docs/METHODE.md).
 
 ## Tes clés et tes ordres
 
-- Tes clés restent dans un fichier que seule ta session peut lire. Elles partent uniquement vers le service auquel elles appartiennent.
-- Le terminal n'est accessible que depuis ton ordinateur. Les autres sites et les autres machines sont refusés.
-- Aucun ordre ne peut partir sur un compte réel. Les comptes de démonstration sont éteints au départ.
+Tes clés restent dans un fichier que seule ta session peut lire, et partent uniquement vers le service auquel elles appartiennent. Le terminal ne répond qu'à ton ordinateur.
 
-Une faille à signaler : [SECURITY.md](SECURITY.md).
+Côté ordres, rien ne peut partir sur un compte réel. Le terminal sait seulement passer des ordres sur les comptes de démonstration Alpaca et OANDA, et cette option est éteinte au départ.
 
-## Contribuer
+Tu as trouvé une faille ? Voici [comment la signaler](SECURITY.md).
 
-Un bug, une idée, un indicateur manquant : ouvre une issue. Pour proposer du code, [CONTRIBUTING.md](CONTRIBUTING.md) explique les étapes. La suite prévue est dans [docs/ROADMAP.md](docs/ROADMAP.md).
+## Participer
 
-## Avertissement
+Un bug, une idée, un indicateur qui manque, [ouvre un ticket](https://github.com/open-quant-terminal/terminal-open-source/issues) ou passe en parler sur [le Discord](https://discord.gg/wunCbSAaU). Si tu veux proposer du code, les étapes sont dans [le guide de contribution](CONTRIBUTING.md), et la suite prévue dans [la feuille de route](docs/ROADMAP.md).
 
-Outil éducatif, pas un conseil en investissement. Le trading comporte un risque de perte en capital. Les résultats passés ou simulés ne garantissent rien.
-
-Licence [MIT](LICENSE). Projets utilisés et leurs licences : [THIRD_PARTY.md](THIRD_PARTY.md).
+<sub>Outil éducatif, pas un conseil en investissement. Le trading comporte un risque de perte en capital, et les résultats passés ou simulés ne garantissent rien. Licence [MIT](LICENSE), projets utilisés et leurs licences dans [THIRD_PARTY.md](THIRD_PARTY.md).</sub>
