@@ -19,7 +19,7 @@ from ccxt.base.errors import NetworkError
 
 from . import feeds
 from .common import _keys_file, _saved, closed_only, forming, get_key, has_key, tell  # noqa: F401  (has_key is used through this module)
-from .data import TIMEFRAMES, day_bars, normalize, read_csv
+from .data import TIMEFRAMES, day_bars, normalize, read_csv, swap
 
 
 @dataclass(frozen=True)
@@ -64,7 +64,7 @@ def set_key(name: str, value: str) -> None:
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600)
     with os.fdopen(fd, "w") as out:
         json.dump(keys, out)
-    tmp.replace(f)
+    swap(tmp, f)
     feeds.TOKENS.clear()  # the next request logs in with the new key
 
 

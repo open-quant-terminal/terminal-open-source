@@ -13,7 +13,7 @@ from zoneinfo import ZoneInfo
 import httpx
 
 from .connectors import get_key, has_key
-from .data import home
+from .data import home, swap
 from .macro_sources import AGENT, bls_calendar, census_calendar, econ_calendar, upcoming_auctions
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -42,7 +42,7 @@ def cached(name: str, hours: float, build):
             return {**old, "error": why} if old else {"at": None, "data": None, "error": why}
         tmp = f.with_suffix(f".{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(new))
-        tmp.replace(f)
+        swap(tmp, f)
         return new
 
 

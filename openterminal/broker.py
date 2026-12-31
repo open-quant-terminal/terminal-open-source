@@ -23,7 +23,7 @@ import httpx
 
 from . import paper
 from .connectors import ALPACA_KEYS, OANDA, OANDA_KEYS, alpaca_headers, get_key, has_key, oanda_headers
-from .data import TIMEFRAMES, home
+from .data import TIMEFRAMES, home, swap
 
 ALPACA = "https://paper-api.alpaca.markets"
 _lock = threading.RLock()
@@ -183,7 +183,7 @@ def _save(sid: str, link: dict) -> None:
         all_[sid] = link
         tmp = _file().with_suffix(f".{threading.get_ident()}.tmp")
         tmp.write_text(json.dumps(all_))
-        tmp.replace(_file())
+        swap(tmp, _file())
 
 
 def _note(link: dict, text: str) -> None:

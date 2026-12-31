@@ -923,7 +923,7 @@ def _store(j: dict) -> None:
     tmp = f.with_suffix(f".{threading.get_ident()}.tmp")
     with os.fdopen(os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_TRUNC, 0o600), "w") as out:
         json.dump(j, out)
-    tmp.replace(f)
+    data.swap(tmp, f)
 
 
 def load(jid: str) -> dict:

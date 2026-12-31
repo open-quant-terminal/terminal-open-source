@@ -125,7 +125,7 @@ def check(force: bool = False) -> dict:
 
 
 def _run(*command: str | Path, **env: str) -> None:
-    r = subprocess.run([str(c) for c in command], capture_output=True, text=True, timeout=1800, env={**os.environ, **env}, check=False)
+    r = subprocess.run([str(c) for c in command], capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=1800, env={**os.environ, **env}, check=False)
     if r.returncode:
         raise RuntimeError((r.stderr or r.stdout).strip()[-600:])
 

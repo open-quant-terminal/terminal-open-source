@@ -34,7 +34,7 @@ import pandas as pd
 
 from . import native
 from .common import closed_only, forming, get_key, tell
-from .data import TIMEFRAMES, day_bars, home, normalize
+from .data import TIMEFRAMES, day_bars, home, normalize, swap
 
 TOKENS: dict[str, tuple[float, dict]] = {}  # login results kept in memory only
 _login = threading.RLock()
@@ -184,7 +184,7 @@ def _keep(kept: Path, raw: bytes) -> None:
     kept.parent.mkdir(parents=True, exist_ok=True)
     tmp = kept.with_suffix(f".{threading.get_ident()}.tmp")
     tmp.write_bytes(raw)
-    tmp.replace(kept)
+    swap(tmp, kept)
 
 
 def _duka_file(path: str, last: date) -> bytes:

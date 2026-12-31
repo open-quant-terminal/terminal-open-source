@@ -48,7 +48,7 @@ def test_a_new_version_sits_beside_the_old_one(app):
     root, _, ran = app
     assert update.check()["available"] and update.check()["notes"] == "Nouveau"
     got = update.install()
-    assert got["version"] == "0.2.0" and (root / "current.txt").read_text() == "0.2.0" and (root / "previous.txt").read_text() == "0.1.0"
+    assert got["version"] == "0.2.0" and (root / "current.txt").read_text("utf-8") == "0.2.0" and (root / "previous.txt").read_text("utf-8") == "0.1.0"
     assert (root / "versions/0.1.0").exists() and any("--check" in c for c in ran)
     assert (data.home() / "backups" / got["backup"]).exists()
 
@@ -58,7 +58,7 @@ def test_a_file_that_was_changed_on_the_way_is_refused(app):
     (feed / "requirements.lock").write_text("evil==1")
     with pytest.raises(ValueError, match="not the one published"):
         update.install()
-    assert (root / "current.txt").read_text() == "0.1.0" and not ran
+    assert (root / "current.txt").read_text("utf-8") == "0.1.0" and not ran
 
 
 def test_a_version_that_does_not_work_changes_nothing(app, monkeypatch):
@@ -72,7 +72,7 @@ def test_a_version_that_does_not_work_changes_nothing(app, monkeypatch):
     monkeypatch.setattr(update, "_run", broken)
     with pytest.raises(RuntimeError):
         update.install()
-    assert (root / "current.txt").read_text() == "0.1.0" and not (root / "versions/0.2.0").exists() and not (root / "pending.txt").exists()
+    assert (root / "current.txt").read_text("utf-8") == "0.1.0" and not (root / "versions/0.2.0").exists() and not (root / "pending.txt").exists()
 
 
 def test_old_versions_go_once_the_new_one_answers(app, monkeypatch):
@@ -100,7 +100,7 @@ def test_the_copy_holds_the_work_and_no_secret():
 def test_the_format_moves_forward_after_a_copy_and_never_backward(monkeypatch):
     home = data.home()
     update.open_home()
-    assert json.loads((home / "format.json").read_text()) == {"format": 1}
+    assert json.loads((home / "format.json").read_text("utf-8")) == {"format": 1}
     monkeypatch.setattr(update, "FORMAT", 2)
     monkeypatch.setitem(update.MIGRATIONS, 1, lambda h: (h / "moved").write_text("yes"))
     update.open_home()
@@ -123,4 +123,4 @@ def test_a_damaged_keys_file_does_not_stop_the_terminal(tmp_path, monkeypatch):
     assert not common.has_key("FRED_API_KEY")
     monkeypatch.delenv("FRED_API_KEY", raising=False)
     connectors.set_key("FRED_API_KEY", "new")
-    assert common.get_key("FRED_API_KEY") == "new" and (tmp_path / "keys.damaged").read_text() == "{half"
+    assert common.get_key("FRED_API_KEY") == "new" and (tmp_path / "keys.damaged").read_text("utf-8") == "{half"

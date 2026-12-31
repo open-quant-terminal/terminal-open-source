@@ -88,7 +88,7 @@ def test_nothing_leaves_when_off_and_secrets_stay_hidden(net, caplog):
     net.say = [httpx.Response(404, json={"message": HOOK})]
     assert web.post("/api/alerts/test", json={"channel": "discord"}).json()["ok"] is False
     assert web.post("/api/alerts/test", json={"channel": "discord"}).status_code == 400  # five seconds between two tests
-    said = web.get("/api/alerts").text + web.get("/api/alerts/history").text + caplog.text + (data.home() / "alerts.json").read_text() + (data.home() / "alerts_log.json").read_text()
+    said = web.get("/api/alerts").text + web.get("/api/alerts/history").text + caplog.text + (data.home() / "alerts.json").read_text("utf-8") + (data.home() / "alerts_log.json").read_text("utf-8")
     for secret in (BOT, BOT.split(":")[1], HOOK.split("/")[-1], "424242"):
         assert secret not in said
     assert os.name == "nt" or stat.S_IMODE((data.home() / "keys.json").stat().st_mode) == 0o600
@@ -201,7 +201,7 @@ def test_retry_waits_longer_and_429_is_obeyed(net):
     assert seen == [0, 15, 115, 295]  # 15 s, then what Telegram asked, then 180 s
     assert "Renvoi" in net.calls[3][1]["text"] and "Renvoi" not in net.calls[1][1]["text"]
     m = alerts.history()[0]["to"]["telegram"]
-    assert m["state"] == "sent" and m["tries"] == 4 and BOT not in (data.home() / "alerts_log.json").read_text()
+    assert m["state"] == "sent" and m["tries"] == 4 and BOT not in (data.home() / "alerts_log.json").read_text("utf-8")
 
 
 def test_a_refused_token_is_not_tried_again_and_old_news_dies(net):

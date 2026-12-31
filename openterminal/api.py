@@ -613,7 +613,7 @@ def _store(name: str, value) -> None:
     f = data.home() / name
     tmp = f.with_suffix(f".{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(value))
-    tmp.replace(f)
+    data.swap(tmp, f)
 
 
 def _mine() -> list[dict]:
@@ -1230,7 +1230,7 @@ def set_view(v: View):
     f = data.home() / "view.json"
     tmp = f.with_suffix(f".{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(v.model_dump()))
-    tmp.replace(f)
+    data.swap(tmp, f)
     return {}
 
 

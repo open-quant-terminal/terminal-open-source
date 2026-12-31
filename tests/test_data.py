@@ -1,3 +1,4 @@
+import os
 import stat
 
 import pandas as pd
@@ -42,7 +43,8 @@ def test_keys_are_private(monkeypatch):
     assert not connectors.has_key("LSE_API_KEY")
     connectors.set_key("LSE_API_KEY", "abc")
     assert connectors.get_key("LSE_API_KEY") == "abc"
-    assert stat.S_IMODE((data.home() / "keys.json").stat().st_mode) == 0o600
+    if os.name != "nt":  # on Windows the folder of the user is already closed to the others
+        assert stat.S_IMODE((data.home() / "keys.json").stat().st_mode) == 0o600
     with pytest.raises(ValueError):
         connectors.set_key("PATH", "x")
 

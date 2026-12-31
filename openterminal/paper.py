@@ -16,7 +16,7 @@ import pandas as pd
 
 from . import costs as costing
 from .connectors import CONNECTORS, SourceLimit
-from .data import TIMEFRAMES, home, load, names, normalize, rescale, safe_name, save
+from .data import TIMEFRAMES, home, load, names, normalize, rescale, safe_name, save, swap
 from .engine import Account, Costs, Result, backtest
 from .indicators import CATALOG, Cache
 from .strategy import SIDES, _all, _operand, signals, validate
@@ -36,7 +36,7 @@ def sessions() -> dict[str, dict]:
 def _write(all_: dict) -> None:
     tmp = _file().with_suffix(f".{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(all_))
-    tmp.replace(_file())
+    swap(tmp, _file())
 
 
 def _money(session: dict) -> tuple[Costs, Account]:

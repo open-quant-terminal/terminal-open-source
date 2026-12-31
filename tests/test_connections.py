@@ -295,7 +295,7 @@ def test_restart_disarms(armed):
 
 
 def test_only_demo_addresses():
-    text = (data.Path(broker.__file__).read_text() + data.Path(connectors.__file__).read_text())
+    text = (data.Path(broker.__file__).read_text("utf-8") + data.Path(connectors.__file__).read_text("utf-8"))
     assert "https://api.alpaca.markets" not in text and "api-fxtrade" not in text
     assert broker.ALPACA.startswith("https://paper-api.") and broker.OANDA.startswith("https://api-fxpractice.")
 

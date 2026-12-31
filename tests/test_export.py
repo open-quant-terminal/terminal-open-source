@@ -102,9 +102,10 @@ def test_exported_python_runs_alone_and_gives_the_same_trades(tmp_path):
     seen = 0
     for k, (s, tf, m) in enumerate([(CROSS, "1h", 60), (MIXED, "5m", 5), (BANDS, "4h", 240), (library()[500], "1d", 1440), (generate(1, 4)[0], "15m", 15)]):
         df, money = demo(f"SUB{k}", tf, 1500), (Costs(4, 2, 1), Account(cash=20_000, risk=0.02))
-        (tmp_path / "s.py").write_text(export(s, "python", m, costs=money[0], account=money[1])["code"])
+        (tmp_path / "s.py").write_text(export(s, "python", m, costs=money[0], account=money[1])["code"], "utf-8")
         df.to_csv(tmp_path / "bars.csv", index=False)
-        subprocess.run([sys.executable, "-I", "-W", "ignore", str(guard), str(tmp_path / "s.py"), str(tmp_path / "bars.csv"), str(tmp_path / "out.csv")], check=True, capture_output=True, cwd=tmp_path)
+        ran = subprocess.run([sys.executable, "-I", "-W", "ignore", str(guard), str(tmp_path / "s.py"), str(tmp_path / "bars.csv"), str(tmp_path / "out.csv")], capture_output=True, cwd=tmp_path)
+        assert ran.returncode == 0, ran.stderr.decode(errors="replace")[-2000:]
         o, mine = pd.read_csv(tmp_path / "out.csv"), rows(run(s, Cache(df), *money))
         other = [(pd.Timestamp(a).isoformat(), pd.Timestamp(b).isoformat(), d, x, y, r) for a, b, d, x, y, r in zip(o.entry_time, o.exit_time, o.side, o.entry, o.exit, o.reason, strict=True)]
         assert len(mine) == len(other) == same_trades(mine, other), s["name"]

@@ -6,6 +6,7 @@ import json
 import os
 import re
 import threading
+import time
 from pathlib import Path
 
 import numpy as np
@@ -231,11 +232,23 @@ def safe_name(*parts: str) -> str:
     return re.sub(r"[^A-Za-z0-9_.=-]+", "-", "_".join(parts)).strip("-._")[:80] or "dataset"
 
 
+def swap(tmp: Path, f: Path) -> None:
+    """Puts a finished file in the place of the old one. Windows refuses while another request, or an antivirus, has the old one open: a short wait is enough."""
+    for k in range(60):
+        try:
+            tmp.replace(f)
+            return
+        except PermissionError:
+            if os.name != "nt" or k == 59:
+                raise
+            time.sleep(0.01 + 0.002 * k)
+
+
 def save(name: str, df: pd.DataFrame) -> str:
     path = _path(name)
     tmp = path.with_suffix(f".{threading.get_ident()}.tmp")
     df.to_parquet(tmp, index=False)
-    tmp.replace(path)
+    swap(tmp, path)
     return name
 
 
@@ -350,7 +363,7 @@ def set_aside(name: str, n: int, df: pd.DataFrame) -> None:
     folder.mkdir(exist_ok=True)
     tmp = folder / f"{name}.{n:04d}.tmp"
     df.to_parquet(tmp, index=False)
-    tmp.replace(tmp.with_suffix(".parquet"))
+    swap(tmp, tmp.with_suffix(".parquet"))
 
 
 def aside(name: str) -> list[Path]:

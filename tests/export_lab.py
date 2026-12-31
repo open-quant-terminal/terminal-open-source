@@ -387,11 +387,13 @@ def compiler() -> str | None:
 def run_cpp(cpp: str, df, folder: Path, live: bool = False) -> tuple[list[tuple], int]:
     """(trades, number of orders sent). live: outside of the tester, with the default settings."""
     folder.mkdir(parents=True, exist_ok=True)
-    (folder / "a.cpp").write_text(cpp)
-    subprocess.run([compiler(), "-std=c++17", "-O0", "-w", "-o", str(folder / "a"), str(folder / "a.cpp")], check=True, capture_output=True, text=True)
+    (folder / "a.cpp").write_text(cpp, "utf-8")
+    exe = folder / "a.exe"  # Windows runs nothing without this ending, the others do not mind
+    made = subprocess.run([compiler(), "-std=c++17", "-O0", "-w", "-o", str(exe), str(folder / "a.cpp")], capture_output=True, text=True, encoding="utf-8", errors="replace")
+    assert made.returncode == 0, made.stderr[:3000]
     seconds = (df["timestamp"].astype("int64") // 10**9).tolist() if str(df["timestamp"].dtype).startswith("datetime64[ns") else [int(t.timestamp()) for t in df["timestamp"]]
     (folder / "a.txt").write_text("\n".join(f"{t},{o!r},{h!r},{low!r},{c!r},{v!r}" for t, o, h, low, c, v in
                                            zip(seconds, *(df[k].tolist() for k in ("open", "high", "low", "close", "volume")), strict=True)))
-    p = subprocess.run([str(folder / "a"), str(folder / "a.txt"), *(["live"] if live else [])], check=True, capture_output=True, text=True)
+    p = subprocess.run([str(exe), str(folder / "a.txt"), *(["live"] if live else [])], check=True, capture_output=True, text=True)
     rows = [x.split(",") for x in p.stdout.split()]
     return [(int(a), int(b), int(s), float(x), float(y), w) for a, b, s, x, y, w in rows], int(p.stderr.split()[-1])

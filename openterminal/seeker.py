@@ -185,7 +185,7 @@ def opened(name: str, start: str, end: str, add: int) -> int:
         rows.append({"start": start, "end": end, "count": add})
     tmp = f.with_suffix(".tmp")
     tmp.write_text(json.dumps(book))
-    tmp.replace(f)
+    data.swap(tmp, f)
     return before
 
 

@@ -24,7 +24,7 @@ from urllib.parse import urljoin
 
 import httpx
 
-from .data import home
+from .data import home, swap
 
 AGENT = "terminal-open-source/1.0"
 transport: httpx.BaseTransport | None = None  # replaced by the tests
@@ -162,7 +162,7 @@ def on_disk(path: str, build) -> bytes:
         f.parent.mkdir(parents=True, exist_ok=True)
         tmp = f.with_suffix(f".{threading.get_ident()}.tmp")
         tmp.write_bytes(raw)
-        tmp.replace(f)
+        swap(tmp, f)
         return raw
     return f.read_bytes()
 

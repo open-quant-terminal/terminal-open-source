@@ -1,9 +1,11 @@
 """Assistants against fake programs and a fake server on this computer. Nothing leaves it and no real key is used."""
 import json
 import os
+import shutil
 import stat
 import threading
 from http.server import BaseHTTPRequestHandler, HTTPServer
+from pathlib import Path
 
 import pytest
 
@@ -18,9 +20,14 @@ def program(tmp_path, monkeypatch):
     def install(name, script):
         f = tmp_path / "bin" / name
         f.parent.mkdir(exist_ok=True)
-        f.write_text("#!/bin/sh\n" + script)
+        f.write_text("#!/bin/sh\n" + script, "utf-8", newline="\n")
         f.chmod(f.stat().st_mode | stat.S_IXUSR)
-        monkeypatch.setenv("PATH", f"{f.parent}{os.pathsep}/bin:/usr/bin")
+        if os.name == "nt":  # installed as npm does it: a .cmd that starts the real program
+            sh = shutil.which("sh") or pytest.skip("no sh here")
+            (f.parent / f"{name}.cmd").write_text(f'@"{sh}" "{f.as_posix()}" %*\n', "utf-8")
+            monkeypatch.setenv("PATH", os.pathsep.join([str(f.parent), str(Path(sh).parent), str(Path(sh).parents[1] / "usr" / "bin"), os.environ["PATH"]]))
+        else:
+            monkeypatch.setenv("PATH", f"{f.parent}{os.pathsep}/bin:/usr/bin")
         return f.parent
     return install
 
@@ -69,8 +76,8 @@ def test_claude_code(program):
     d = program("claude", f'pwd > "$(dirname "$0")/where"; echo "$@" > "$(dirname "$0")/args"; cat > "$(dirname "$0")/in"; cat <<\\X\nVoici :\n```json\n{json.dumps(GOOD)}\n```\nX\n')
     r = ai.create("RSI sous 30 sur l'or", "claude")
     assert r["spec"]["long"][0]["b"] == 30.0 and "comment" not in r["spec"] and (r["market"], r["tf"]) == ("gold", "4h") and r["notes"] == ["Deux phrases."]
-    assert "RSI sous 30" in (d / "in").read_text() and "--strict-mcp-config" in (d / "args").read_text()
-    assert "terminal-open-source" not in (d / "where").read_text()
+    assert "RSI sous 30" in (d / "in").read_text("utf-8") and "--strict-mcp-config" in (d / "args").read_text("utf-8")
+    assert "terminal-open-source" not in (d / "where").read_text("utf-8")
 
 
 def test_codex(program):

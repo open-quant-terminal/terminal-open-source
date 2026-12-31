@@ -20,7 +20,7 @@ import httpx
 from . import sentence
 from .aliases import WORDS
 from .common import get_key, has_key
-from .data import TIMEFRAMES, home
+from .data import TIMEFRAMES, home, swap
 from .indicators import CATALOG, PACKS
 from .markets import MARKETS
 from .strategy import spec_id, validate
@@ -60,7 +60,7 @@ def save_settings(provider: str, model: str = "", url: str = "") -> dict:
         s["url"] = url.strip().rstrip("/")
     tmp = _file().with_suffix(f".{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(s))
-    tmp.replace(_file())
+    swap(tmp, _file())
     return s
 
 
@@ -72,7 +72,7 @@ def _models(url: str, key: str = "") -> list[str]:
 
 def _program(name: str) -> str | None:
     extra = [Path.home() / ".local/bin", Path("/opt/homebrew/bin"), Path("/usr/local/bin")]
-    return shutil.which(name) or next((str(p / name) for p in extra if (p / name).exists()), None)
+    return shutil.which(name) or next((str(p / n) for p in extra for n in (name, f"{name}.exe") if (p / n).is_file()), None)
 
 
 def available() -> list[dict]:
@@ -185,7 +185,7 @@ def tidy(x: dict) -> dict:
 
 def _run(cmd: list[str], text: str, folder: str, who: str) -> str:
     try:
-        r = subprocess.run(cmd, input=text, capture_output=True, text=True, timeout=240, cwd=folder)
+        r = subprocess.run(cmd, input=text, capture_output=True, text=True, encoding="utf-8", errors="replace", timeout=240, cwd=folder)
     except subprocess.TimeoutExpired:
         raise AIError(f"{who} did not answer within 4 minutes") from None
     if r.returncode:
@@ -199,7 +199,11 @@ def _claude(system: str, text: str, model: str) -> str:
     if not exe:
         raise AIError("Claude Code is not installed on this computer")
     with tempfile.TemporaryDirectory() as folder:
-        cmd = [exe, "-p", "--output-format", "text", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence", "--system-prompt", system]
+        cmd = [exe, "-p", "--output-format", "text", "--tools", "", "--strict-mcp-config", "--setting-sources", "", "--no-session-persistence"]
+        if exe.lower().endswith((".cmd", ".bat")):  # Windows cuts the arguments of such a program at the first line break
+            text = f"{system}\n\nRequest:\n{text}"
+        else:
+            cmd += ["--system-prompt", system]
         return _run([*cmd, *(["--model", model] if model else [])], text, folder, "Claude Code")
 
 
@@ -211,7 +215,7 @@ def _codex(system: str, text: str, model: str) -> str:
         out = Path(folder) / "answer.txt"
         cmd = [exe, "exec", "--sandbox", "read-only", "--skip-git-repo-check", "--ephemeral", "--ignore-user-config", "-o", str(out)]
         _run([*cmd, *(["--model", model] if model else []), "-"], f"{system}\n\nRequest:\n{text}", folder, "Codex")
-        return out.read_text() if out.exists() else ""
+        return out.read_text("utf-8") if out.exists() else ""
 
 
 def _compatible(url: str, key: str, system: str, text: str, model: str, who: str) -> str:

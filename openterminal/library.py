@@ -475,7 +475,7 @@ def forget(name: str) -> None:
 def _write(f, value) -> None:
     tmp = f.with_suffix(f".{threading.get_ident()}.tmp")
     tmp.write_text(json.dumps(value), "utf-8")
-    tmp.replace(f)
+    data.swap(tmp, f)
 
 
 def gathering(state: str | None = None) -> str | None:

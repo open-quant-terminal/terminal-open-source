@@ -37,6 +37,15 @@ def finished(web, r):
     return j["result"]
 
 
+def close(a, b):
+    """Equal up to the last digits, which depend on where the processor finds the numbers in memory."""
+    if isinstance(a, dict):
+        return a.keys() == b.keys() and all(close(a[k], b[k]) for k in a)
+    if isinstance(a, list):
+        return len(a) == len(b) and all(map(close, a, b))
+    return a == pytest.approx(b, rel=1e-12, abs=1e-14) if isinstance(a, float) else a == b
+
+
 def strip(x):
     """Leaves out what names the prices themselves."""
     if isinstance(x, dict):
@@ -81,9 +90,9 @@ def test_portfolio_keeps_its_end_closed(web):
     q = {"unseen": UNSEEN, "method": "risk_parity"}
     a, b = (web.post("/api/portfolio", json={**q, "items": [{"dataset": n, "spec": s} for s in items]}).json() for n in ("a", "b"))
     assert a["test"] is None and all(x["test"] is None for x in a["items"]) and len(a["curve"]) == a["split"] < a["days"]
-    assert strip(a) == strip(b)
+    assert close(strip(a), strip(b))
     seen = web.post("/api/portfolio", json={**q, "reveal": True, "items": [{"dataset": "a", "spec": s} for s in items]}).json()
-    assert seen["test"] and len(seen["curve"]) == seen["days"] and seen["train"] == a["train"]
+    assert seen["test"] and len(seen["curve"]) == seen["days"] and close(seen["train"], a["train"])
 
 
 def test_seasonality_finds_on_the_past_and_checks_after(web):
