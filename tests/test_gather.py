@@ -80,6 +80,17 @@ def test_a_long_download_does_not_hold_back_the_others(home, monkeypatch):
     gate.set()
 
 
+def finished(job: str) -> dict:
+    """A shared machine can be ten times slower than ours: the wait is long, and a job that fails says why."""
+    for _ in range(1200):
+        j = web.get(f"/api/jobs/{job}").json()
+        if j["state"] not in ("waiting", "running"):
+            break
+        threading.Event().wait(0.05)
+    assert j["state"] == "done", j
+    return j
+
+
 SPEC = {"name": "x", "long": [{"a": {"ind": "SMA", "p": {"timeperiod": 5}}, "op": "cross_up", "b": {"ind": "SMA", "p": {"timeperiod": 20}}}],
         "short": [{"a": {"ind": "SMA", "p": {"timeperiod": 5}}, "op": "cross_down", "b": {"ind": "SMA", "p": {"timeperiod": 20}}}]}
 
@@ -102,10 +113,7 @@ def test_a_session_finds_its_own_history(home, monkeypatch):
         return {"name": store(connector, symbol, tf, bars)}
     monkeypatch.setattr(library, "install", install)
     job = web.post("/api/jobs/corridor/s1").json()["id"]
-    for _ in range(200):
-        if (j := web.get(f"/api/jobs/{job}").json())["state"] == "done":
-            break
-        threading.Event().wait(0.05)
+    j = finished(job)
     assert j["result"]["enough"] and j["result"]["dataset"].startswith("binancearchive") and len(j["result"]["notes"]) == 1
     r = web.post("/api/corridor", json={"kind": "paper", "id": "s1"}).json()
     assert r["status"] in ("early", "in", "watch", "out") and r["dataset"].startswith("binancearchive")
@@ -128,10 +136,7 @@ def test_a_source_that_counts_is_never_asked_alone(home, monkeypatch):
     monkeypatch.setattr(paper, "sessions", lambda: {"s2": s})
     monkeypatch.setattr(library, "install", lambda *a, **k: pytest.fail("asked"))
     job = web.post("/api/jobs/corridor/s2").json()["id"]
-    for _ in range(100):
-        if (j := web.get(f"/api/jobs/{job}").json())["state"] == "done":
-            break
-        threading.Event().wait(0.05)
+    j = finished(job)
     assert j["result"]["enough"] is False and j["result"]["notes"]
     assert connectors.CONNECTORS["lse"]
 
