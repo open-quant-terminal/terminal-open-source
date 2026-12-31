@@ -46,7 +46,16 @@ def test_labour_file():
     assert macro_sources.parse_bls(reply) == {"unemployment": {"t": ["2025-11-01"], "v": [4.5]}}
     with pytest.raises(ConnectionError, match="threshold"):
         macro_sources.parse_bls({"status": "REQUEST_NOT_PROCESSED", "message": ["daily threshold reached"]})
-    assert len(macro_sources.LABOUR) <= 25  # limit of a request without a key
+
+
+def test_labour_series_are_asked_25_at_a_time(monkeypatch):
+    asked = []
+
+    class Reply:
+        def json(self):
+            return {"status": "REQUEST_SUCCEEDED", "Results": {"series": [{"seriesID": i, "data": [{"year": "2025", "period": "M11", "value": "1"}]} for i in asked[-1]]}}
+    monkeypatch.setattr(macro_sources, "fetch", lambda *a, **k: asked.append(k["json"]["seriesid"]) or Reply())
+    assert set(macro_sources.labour()) == set(macro_sources.LABOUR) and max(map(len, asked)) <= 25  # limit of a request without a key
 
 
 def test_accounts_file():
@@ -229,6 +238,7 @@ def test_calendar_joins_the_agencies(monkeypatch):
     monkeypatch.setattr(macro, "cached", lambda name, hours, build: {"at": 1, "data": book[name]})
     monkeypatch.setattr(macro, "has_key", lambda k: True)
     got = macro.calendar()["events"]
+    got = [e for e in got if e["source"] != "BLS"]
     assert [e["source"] for e in got] == ["New York Fed"] and got[0]["high"]
 
 

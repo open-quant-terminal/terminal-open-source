@@ -9,6 +9,7 @@ import pytest
 from openterminal.connectors import demo
 from openterminal.engine import Account, Costs, backtest
 from openterminal.indicators import Cache
+from openterminal.nights import table
 from openterminal.strategy import generate, library, run, signals
 from tests.conftest import make_bars
 
@@ -19,8 +20,23 @@ class Twin:
     def __init__(self, bars, target, sl, tp, costs, account):
         self.rows = list(bars[["open", "high", "low", "close"]].itertuples(index=False, name=None))
         self.days = [t.date() for t in bars["timestamp"]]
+        self.when = list(bars["timestamp"])
         self.target, self.sl, self.tp, self.costs, self.account = target, sl, tp, costs, account
         self.cash, self.held, self.log, self.equity, self.worst, self.muted = account.cash, None, [], [], [], None
+
+    def nights(self, i):
+        """Percent per year times nights, counted one by one: each 17:00 of New York between the two bars, three on Wednesday."""
+        c = self.costs
+        if not c.carry:
+            return (self.days[i] - self.days[i - 1]).days * c.financing
+        _, base, quote = c.carry.split(":")
+        total, day = 0.0, (self.when[i - 1].tz_convert("America/New_York") - pd.Timedelta(days=1)).normalize()
+        while (end := day.tz_localize(None).replace(hour=17).tz_localize("America/New_York")) <= self.when[i]:
+            if end > self.when[i - 1] and day.weekday() < 5:
+                rate = {k: [v for d, v in table()["rates"][k] if d <= day.date().isoformat()][-1] for k in (base, quote)}
+                total += (3 if day.weekday() == 2 else 1) * (c.financing + self.held["way"] * (rate[quote] - rate[base]))
+            day = (day.tz_localize(None) + pd.Timedelta(days=1)).tz_localize("America/New_York")
+        return total
 
     def price(self, raw, way):
         """What is really paid: half the spread and the slippage always go against us."""
@@ -45,8 +61,8 @@ class Twin:
         self.equity.append(self.cash)
         self.worst.append(self.cash)
         for i in range(1, len(self.rows)):
-            if self.held:  # one night for each midnight between the two bars, on the value at the last close
-                night = (self.days[i] - self.days[i - 1]).days * self.costs.financing * 0.01 / 365 * self.rows[i - 1][3] * self.held["size"]
+            if self.held:  # every night between the two bars, on the value at the last close
+                night = self.nights(i) * 0.01 / 365 * self.rows[i - 1][3] * self.held["size"]
                 self.cash -= night
                 self.held["fee"] += night
             opening, high, low, close = self.rows[i]
@@ -86,6 +102,17 @@ class Twin:
                      "stop": px - way * room if room > 0 else None, "goal": px + way * gain if gain > 0 else None}
         self.cash -= self.held["fee"]
 
+    def wiped(self, opening):
+        """The price where closing leaves nothing, found by halving. A bar that opens past it is closed at its open."""
+        h, left = self.held, lambda raw: self.value(self.price(raw, -h["way"])) - self.fee(self.price(raw, -h["way"]), h["size"])
+        if left(opening) <= 0:
+            return opening
+        good, bad = opening, 0 if h["way"] == 1 else opening * 1000
+        for _ in range(200):
+            mid = (good + bad) / 2
+            good, bad = (mid, bad) if left(mid) > 0 else (good, mid)
+        return bad
+
     def inside(self, i, opening, high, low, close):
         h = self.held
         bad, good = (low, high) if h["way"] == 1 else (high, low)
@@ -98,7 +125,9 @@ class Twin:
         else:
             dip = self.value(bad)
             if dip <= 0:
-                self.leave(i, bad, "stop")
+                dip = self.value(self.wiped(opening))
+                self.leave(i, self.wiped(opening), "stop")
+                self.cash = min(self.cash, 0)
             elif h["goal"] is not None and (good - h["goal"]) * h["way"] >= 0 and h["goal"] > 0:
                 self.leave(i, h["goal"], "target")
             elif i == len(self.rows) - 1:
@@ -129,14 +158,14 @@ def test_two_engines_agree(part):
     cache, total = Cache(bars), 0
     accounts = [Account(), Account(risk=0.05, max_leverage=20), Account(allow_short=False), Account(allocation=8, max_leverage=30)]
     for k, spec in enumerate([*generate(60, part), *library()[part::40]]):
-        total += same(bars, *signals(spec, cache), Costs(k % 5, k % 3, k % 4, k % 3 * 6.0), accounts[k % 4])
+        total += same(bars, *signals(spec, cache), Costs(k % 5, k % 3, k % 4, k % 3 * 6.0, ("", "fx:EUR:USD", "fx:AUD:JPY")[k // 2 % 3]), accounts[k % 4])
     assert total > 1500
 
 
 def test_ruin_inside_a_bar():
     bars = make_bars([[100, 101, 99, 100], [100, 101, 99, 100], [100, 105, 60, 104], [104, 110, 100, 108], [108, 109, 100, 101]])
     r = backtest(bars, np.ones(5, int), costs=EXACT, account=Account(allocation=4, max_leverage=5))
-    assert r.trades_table()[0]["reason"] == "stop" and r.trades[0][4] == 60
+    assert r.trades_table()[0]["reason"] == "stop" and r.trades[0][4] == 75  # four times the money: nothing is left a quarter lower
     assert r.equity[2] <= 0 and (r.equity[2:] == r.equity[2]).all()
     same(bars, np.ones(5, int), np.zeros(5), np.zeros(5), EXACT, Account(allocation=4, max_leverage=5))
 

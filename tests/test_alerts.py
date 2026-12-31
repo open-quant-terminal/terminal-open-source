@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from openterminal import alerts, connectors, data, paper, prop
 from openterminal.api import app
 from openterminal.connectors import demo
+from openterminal.strategy import signals
 from tests.conftest import make_bars
 
 BOT = "123456789:" + "AbCdEfGhIj" * 3 + "Klmno"
@@ -284,7 +285,7 @@ def test_paper_bar_by_bar_tells_every_trade_once(net):
     assert len(v["trades"]) > 5
     assert text.count("Position ouverte") == sum(t["entry_time"] >= first for t in v["trades"]) + bool(v["open"])
     assert text.count("Position fermée") == sum(t["exit_time"] >= first for t in v["trades"])
-    target = alerts.signals(CROSS, alerts.Cache(bars))[0]
+    target = signals(CROSS, alerts.Cache(bars))[0]
     assert text.count("Signal ") == int((abs(target[n:]) == 2).sum())
     assert all(s["state"] == "sent" for m in alerts.history(500) for s in m["to"].values())
 

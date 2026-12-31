@@ -18,3 +18,4 @@ native/target/
 *.pyd
 *.whl
 *.egg-info/
+build/

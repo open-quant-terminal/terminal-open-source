@@ -12,7 +12,7 @@ import uuid
 import webbrowser
 from collections import OrderedDict
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import asdict
+from dataclasses import asdict, replace
 from datetime import UTC, date, datetime
 from pathlib import Path
 from typing import Any, Literal
@@ -369,6 +369,7 @@ def upload(file: UploadFile):
         raise ValueError("file larger than 200 MB")
     df = data.read_csv(raw)
     name = data.save(data.safe_name("csv", Path(file.filename or "file").stem), df)
+    market_library.forget(name)
     return {"name": name, "quality": data.quality(df)}
 
 
@@ -385,6 +386,9 @@ def dataset(name: str, limit: int = 50_000):
 @app.get("/api/datasets/{name}/source")
 def dataset_source(name: str):
     return Reply(data.source(name))
+
+
+LATE = 600  # seconds without a price before a source is said to be behind
 
 
 @app.get("/api/datasets/{name}/live")
@@ -417,12 +421,20 @@ def live(name: str):
         df, ms = _read(src["connector"], src["symbol"], src["tf"], int(min(max(behind, 1) + 3, 5000)))
     finally:
         common.forming.reset(token)
-    new = df[df["timestamp"] > stored["timestamp"].iloc[-1]]
-    done = common.closed_only(new, src["tf"])
+    closed = common.closed_only(df, src["tf"])
+    new, done = (x[x["timestamp"] > stored["timestamp"].iloc[-1]] for x in (df, closed))
     if len(done):
-        data.save(name, data.normalize(pd.concat([stored, done], ignore_index=True)))
+        if closed["timestamp"].iloc[0] > stored["timestamp"].iloc[-1]:  # more is missing than one question brings
+            connectors.lengthen(name, src, forward=True)
+        else:
+            data.save(name, data.follow(stored, closed))
     now = new[~new["timestamp"].isin(done["timestamp"])].tail(1)
-    return Reply({"live": True, "mode": "stream", "every": con.every, "added": len(done), "ms": ms,
+    late = None
+    if now.empty:  # nothing of the bar that should be forming: a market that is closed, or a source behind the clock
+        after = data.load(name)["timestamp"]
+        wait = (pd.Timestamp.now(tz="UTC") - paper.next_bar(after, step, con.id, src["symbol"])).total_seconds()
+        late = round(wait / 60) if wait > LATE else None
+    return Reply({"live": True, "mode": "stream", "every": con.every, "added": len(done), "ms": ms, "late": late,
                   "bar": None if now.empty else {"time": seconds(now["timestamp"])[0], **{c: float(now[c].iloc[0]) for c in data.COLUMNS[1:]}}})
 
 
@@ -484,11 +496,15 @@ class Money(BaseModel):
     commission_bps: float = Field(1, ge=0, le=1000)
     financing: float = Field(0, ge=0, le=100)
     auto: bool = False  # the usual costs of the market tested, instead of the four above
+    rates: bool = False  # one's own costs, with the market rate of each night kept on top
 
     def split(self, dataset: str | None = None) -> dict:
         v = self.model_dump()
-        auto, own = v.pop("auto"), Costs(**{k: v.pop(k) for k in ("spread_bps", "slippage_bps", "commission_bps", "financing")})
-        return {"costs": costing.suggest(dataset)[0] if auto and dataset else own, "account": Account(**v)}
+        auto, rates, own = v.pop("auto"), v.pop("rates"), Costs(**{k: v.pop(k) for k in ("spread_bps", "slippage_bps", "commission_bps", "financing")})
+        if dataset and (auto or rates):
+            usual = costing.suggest(dataset)[0]
+            own = usual if auto else replace(own, carry=usual.carry)
+        return {"costs": own, "account": Account(**v)}
 
 
 class Test(BaseModel):
@@ -728,6 +744,13 @@ def known(q: Period) -> tuple[Result, Cache]:
     return report.tested(q.spec, cache, *q.money.split(q.dataset).values(), a, b)[:2]
 
 
+def by_size(q: Period, scales=prop.SCALES) -> dict[float, Result]:
+    """The same backtest with smaller and larger positions."""
+    cache, a, b, _ = window(q)
+    costs, account = q.money.split(q.dataset).values()
+    return {float(s): report.tested(q.spec, cache, costs, prop.resized(account, s), a, b)[0] for s in scales}
+
+
 def readable(q: Period) -> Cache:
     """Only the bars it may read, for the studies that run many backtests of their own."""
     cache, a, b, _ = window(q)
@@ -893,17 +916,23 @@ def prop_accounts():
 def do_challenge(q: PropTest):
     rules = q.rules.rules()
     prices = market_library.used(q.dataset, q.account, rules, q.instrument)
-    past, calendar = prop.daily(known(q.model_copy(update={"reveal": False}))[0])
+    shut, wide = q.model_copy(update={"reveal": False}), q.model_copy(update={"reveal": True})
+    runs = by_size(shut, {*prop.SCALES, q.scale})
+    past, calendar = prop.daily(runs[q.scale])
     days = {"past": past}
     if q.reveal or not q.unseen:  # the days kept aside are not even played before that
-        days["all"] = prop.daily(known(q.model_copy(update={"reveal": True}))[0])[0]
+        full = by_size(wide, {*prop.SCALES, q.scale})
+        days["all"] = prop.daily(full[q.scale])[0]
         days["unseen"] = prop.Days(*(x[len(past.ret):] for x in days["all"]))
     part = q.part if q.part in days else "past"
-    by_part = {k: prop.challenge((d, calendar), rules, scale=q.scale) if len(d.ret) >= 30 else None for k, d in days.items()}
+    by_part = {k: prop.challenge((d, calendar), rules) if len(d.ret) >= 30 else None for k, d in days.items()}
     if by_part[part] is None:
         raise ValueError("at least 30 days of history are needed")
+    sized = {float(s): prop.daily((runs if part == "past" else full)[s]) for s in prop.SCALES}
+    if part == "unseen":
+        sized = {s: (prop.Days(*(x[len(past.ret):] for x in d)), c) for s, (d, c) in sized.items()}
     return Reply({**by_part[part], "part": part, "opened": "all" in days, "by_part": {k: v and {"pass": v["pass"], "days": v["days_of_history"]} for k, v in by_part.items()},
-                  "by_scale": prop.sizes((days[part], calendar), rules), **prices})
+                  "by_scale": prop.sizes(sized, rules), **prices})
 
 
 # ---------------------------------------------------------------- long jobs
@@ -1045,7 +1074,7 @@ def job_prop(q: PropSearch):
 @app.post("/api/jobs/firms")
 def job_firms(q: Period):
     """The strategy on screen, in every account whose rules are known."""
-    result = known(q)[0]
+    result = by_size(q)
     prices = market_library.used(q.dataset, None, None, q.instrument)
     suits = {k: {x: v for x, v in market_library.judge([q.dataset], k).items() if x != "proposals"} for k in ("futures", "cfd", "crypto")}
     return submit("firms", len(prop.catalogue()["accounts"]), lambda tick: {"rows": prop.compare(result, tell=tick), "suits": suits, **prices})

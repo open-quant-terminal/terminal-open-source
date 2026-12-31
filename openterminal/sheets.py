@@ -41,7 +41,7 @@ HT_TRENDLINE|Tendance obtenue en retirant le cycle dominant (transformée de Hil
 MIDPOINT|Milieu entre la plus haute et la plus basse clôture.|Centre de la zone récente.
 MIDPRICE|Milieu entre le plus haut et le plus bas.|Centre du canal récent.
 BBANDS|Moyenne entourée de deux bandes placées à k écarts-types.|Des bandes serrées indiquent un marché calme. Toucher une bande n'est pas un signal à lui seul.
-KC|Canal placé à plusieurs ATR autour d'une moyenne.|Une clôture dehors montre un mouvement inhabituel pour la volatilité.
+KC|Canal placé à plusieurs ATR autour de la moyenne exponentielle du prix typique (haut + bas + clôture) / 3.|Une clôture dehors montre un mouvement inhabituel pour la volatilité.
 KELTNER|EMA entourée de deux bandes placées à k ATR.|Plus régulier que Bollinger, car l'ATR varie plus lentement. L'ATR a ici la même durée que l'EMA.
 ACCBANDS|Bandes calculées à partir de l'écart entre haut et bas.|Deux clôtures dehors peuvent signaler une accélération.
 MAENV|Moyenne entourée de deux lignes à pourcentage fixe.|Montre les écarts à la moyenne, sans tenir compte de la volatilité.
@@ -288,7 +288,7 @@ UTBOT|Stop suiveur placé à k ATR du prix.|side change quand le prix franchit l
 RANGEFILTER|Ligne qui ignore les mouvements trop petits.|Plate quand le marché hésite. side donne le sens.
 HALFTREND|Ligne de tendance basée sur les hauts et bas récents.|side passe à 1 ou -1 au retournement confirmé.
 TRENDMAGIC|Stop suiveur dont le sens vient du CCI.|Sous le prix, haussier. Au-dessus, baissier.
-TTMTREND|Compare la clôture au milieu des bougies précédentes.|1 au-dessus, -1 en dessous.
+TTMTREND|Compare la clôture au milieu des bougies précédentes.|1 au-dessus, -1 en dessous, 0 à égalité.
 GMMA|Douze EMA, six courtes et six longues.|Deux groupes écartés montrent une tendance suivie par tous.
 EHMA|Moyenne de Hull construite avec des EMA.|Rapide et lisse, dépasse dans les retournements.
 THMA|Moyenne de Hull à trois étages.|Encore plus réactive que la Hull.
@@ -343,8 +343,8 @@ SILVERBULLET|Les trois heures Silver Bullet à New York, 1 pour 3h, 2 pour 10h, 
 MIDNIGHT|Prix d'ouverture à minuit, heure de New York.|Au-dessus, jour en premium. En dessous, en discount. Vide si le marché n'est pas ouvert à minuit, comme les actions ou le dimanche soir.
 ASIARANGE|Plus haut et plus bas de la dernière session asiatique terminée, de 20h à minuit à New York.|Connu à partir de minuit seulement, jamais pendant la session.
 JUDAS|Range asiatique dépassé puis repris en clôture, entre minuit et 5h à New York.|1 = le bas a été balayé. -1 = le haut a été balayé.
-NWOG|Écart entre la dernière clôture de la semaine et l'ouverture du dimanche 18h à New York.|Deux lignes, le haut et le bas de l'écart. Presque nul sur les cryptos, cotées sans arrêt.
-NDOG|Écart entre la clôture et l'ouverture de la journée de trading, à 18h à New York.|Même lecture que le NWOG, chaque jour.
+NWOG|Écart entre la dernière clôture de la semaine et la réouverture du dimanche, 17h à New York pour les devises, 18h pour les futures.|Deux lignes, le haut et le bas de l'écart. Presque nul sur les cryptos, cotées sans arrêt.
+NDOG|Écart entre la clôture et l'ouverture de la journée de trading, à 18h à New York.|Même lecture que le NWOG, chaque jour. Fait pour les futures et les CFD sur indice : les devises n'ont pas de pause à cette heure, l'écart y est presque toujours nul.
 DELTA|Volume acheteur moins volume vendeur, estimé par la place de la clôture dans la bougie.|C'est une estimation, le vrai delta demande chaque transaction. Positif, clôture dans le haut.
 DELTASHARE|Delta estimé rapporté au volume des n dernières bougies, en %.|100 = que des clôtures au plus haut. -100 = que des clôtures au plus bas.
 CVD|Delta estimé cumulé depuis le début de la journée, en UTC.|Monte quand les bougies clôturent haut avec du volume. À comparer au prix.
@@ -365,7 +365,7 @@ AMIHUD|Mouvement du prix, en %, par million échangé (Amihud, 2002).|Valeur hau
 KYLE|Mouvement du prix, en points de base, pour une bougie moyenne de volume dans un seul sens (Kyle, 1985).|Valeur haute, le flux déplace beaucoup le prix. Négatif, le prix résiste au flux.
 ROLLSPREAD|Spread estimé par l'aller-retour des clôtures, en % du prix (Roll, 1984).|0 quand les clôtures ne font pas d'aller-retour. Ordre de grandeur, pas le spread de ton courtier.
 CORWIN|Spread estimé avec les plus hauts et plus bas de deux bougies, en % (Corwin et Schultz, 2012).|Même usage que le précédent. Faux si le marché ouvre souvent en écart.
-PINBAR|Bougie avec une longue mèche d'un seul côté, le prix est allé loin puis a été refusé.|1 = longue mèche en bas. -1 = longue mèche en haut. ratio = mèche au moins ratio fois plus longue que le corps. Compte surtout sur un niveau connu.
+PINBAR|Bougie avec une longue mèche d'un seul côté, le prix est allé loin puis a été refusé.|1 = longue mèche en bas. -1 = longue mèche en haut. La mèche doit dépasser ratio fois le corps. Compte surtout sur un niveau connu.
 INSIDEBREAK|Clôture au-delà de la bougie mère après une bougie contenue dedans.|1 = clôture au-dessus. -1 = en dessous. La petite bougie est une pause, la cassure donne le sens.
 FAKEY|Fausse cassure après une bougie intérieure, le prix sort de la bougie mère puis clôture dedans.|1 = sortie par le bas refusée. -1 = sortie par le haut refusée.
 TWOBAR|Deux bougies opposées de suite, la première clôture à un bout, la seconde efface tout.|1 = baisse puis hausse. -1 = hausse puis baisse. Très fréquent, à filtrer avec une tendance ou un niveau.
@@ -412,7 +412,7 @@ DAYCOLOR|Couleur de la bougie de la veille.|1 = veille en hausse. -1 = veille en
 EWMAVOL|Volatilité qui donne plus de poids aux bougies récentes, en % par bougie (méthode RiskMetrics).|Monte, marché plus agité. Plus decay est proche de 1, plus la mémoire est longue.
 DOWNSHARE|Part de la volatilité qui vient des baisses, en %.|Au-dessus de 50, les baisses sont plus violentes que les hausses.
 JUMP|Mouvement d'une bougie bien plus grand que d'habitude.|1 = saut à la hausse. -1 = à la baisse. mult = nombre d'écarts types. Souvent une annonce.
-VARRATIO|Compare la variance sur k bougies à celle d'une bougie (Lo et MacKinlay).|Au-dessus de 1, les mouvements se prolongent. En dessous, ils s'annulent. Proche de 1, hasard.
+VARRATIO|Compare la variance sur k bougies à celle d'une bougie (Lo et MacKinlay).|Au-dessus de 1, les mouvements se prolongent. En dessous, ils s'annulent. Proche de 1, hasard. Calcul simple, sans la correction des petits échantillons.
 ALPHABETA|Filtre qui suit le prix et sa vitesse, comme pour un radar.|level = prix filtré. slope = vitesse en % par bougie, au-dessus de 0 quand le prix monte.
 SPRING|Wyckoff, fausse sortie du range avec du volume, reprise en clôture.|1 = spring, sous le range puis dedans. -1 = upthrust, au-dessus puis dedans.
 STOPVOLUME|Très gros volume, clôture en baisse mais dans la moitié haute de la bougie, ou l'inverse.|1 = la baisse est absorbée. -1 = la hausse est absorbée.

@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from concurrent.futures import ThreadPoolExecutor
+from datetime import UTC, datetime
 
 from . import connectors
 from . import macro_sources as src
@@ -23,8 +24,14 @@ def page(name: str, hours: float, build, shape) -> dict:
     return out
 
 
+LATE = {"day": 10, "week": 16, "month": 100, "quarter": 215}  # days after which a new figure should have come
+
+
 def key(name: str, x: Line, unit: str = "", digits: int = 2, group: str = "", source: str = "", published: str | None = None, every: str = "day") -> dict | None:
     s = st.summary(x)
+    if s:  # a quarter is dated by its last day even before it is over; and a source that stopped answering with new figures says so
+        today = datetime.now(UTC).date().isoformat()
+        s = {**s, "date": min(s["date"], today), "late": (datetime.fromisoformat(today) - datetime.fromisoformat(s["date"])).days > LATE[every]}
     return s and {"id": name, "unit": unit, "digits": digits, "group": group, "source": source, "published": published, "every": every, **s}
 
 
@@ -152,7 +159,7 @@ def price_rows(book: dict[str, Line], names: tuple[str, ...], raw: dict[str, str
     return out
 
 
-BLS_RAW = {"cpi": "cpi_raw", "core": "core_raw"}
+BLS_RAW = {k: f"{k}_raw" for k in ("cpi", "core", "goods", "services", "shelter", "other_services", "food", "energy")}
 
 
 def prices() -> dict:

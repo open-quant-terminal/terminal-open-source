@@ -1,4 +1,5 @@
 import numpy as np
+import pandas as pd
 import pytest
 
 from openterminal.engine import Account, Costs, backtest
@@ -90,3 +91,45 @@ def test_future_does_not_change_the_past(bars):
     full = backtest(bars, target)
     cut = backtest(bars.iloc[:2000], target[:2000])
     assert np.allclose(full.equity[:1999], cut.equity[:1999])
+
+
+@pytest.mark.parametrize("side", [1, -1])
+def test_pure_luck_earns_nothing(side):
+    """On prices drawn at random, a target 1.5 times further than the stop is reached first 40% of the time, never more."""
+    rng, hits, gains = np.random.default_rng(3), [], []
+    for _ in range(8):
+        x = 100 * np.exp(np.r_[0, np.cumsum(rng.normal(-5e-7, .001, 120_000))])
+        inside = x[:-1].reshape(3000, 40)
+        close = x[40::40]
+        bars = pd.DataFrame({"timestamp": pd.date_range("2020", periods=3000, freq="1h", tz="UTC"), "open": x[:-1:40], "high": np.maximum(inside.max(1), close),
+                             "low": np.minimum(inside.min(1), close), "close": close, "volume": 1.0})
+        room = close * 0.004
+        t = backtest(bars, np.full(3000, 2 * side), room, room * 1.5, Costs(0, 0, 0)).trades
+        t = t[(t[:, 7] == 1) | (t[:, 7] == 2)]
+        hits += list(t[:, 7] == 2)
+        gains += list((t[:, 4] - t[:, 3]) * side / (t[:, 3] * 0.004))
+    assert abs(np.mean(hits) - 0.4) < 0.015
+    assert abs(np.mean(gains)) < 0.04
+
+
+def test_an_emptied_account_loses_all_and_never_looks_good():
+    n = 400
+    r = np.where(np.arange(n) % 2, .04, -.02)
+    r[300] = -.97
+    c = 100 * np.cumprod(1 + r)
+    o = np.r_[100, c[:-1]]
+    df = pd.DataFrame({"timestamp": pd.date_range("2024-01-01", periods=n, freq="4h", tz="UTC"), "open": o, "high": np.maximum(o, c), "low": np.minimum(o, c), "close": c, "volume": 1.})
+    x = backtest(df, np.ones(n, int), costs=Costs(2, 1, 1), account=Account(allocation=10, max_leverage=10))
+    m = x.metrics
+    assert m["total_return"] == pytest.approx(-1) and m["max_drawdown"] == pytest.approx(-1) and m["sharpe"] < 0 and m["sortino"] < 0
+    assert x.equity[-1] - x.equity[0] == pytest.approx(x.trades[:, 6].sum()) and len(x.trades) == 1
+    from openterminal.optimize import slice_sharpe
+    dead = int(np.argmax(x.equity <= 0))
+    assert slice_sharpe(x, 0, dead)[0] > 0 > slice_sharpe(x, 0, n)[0]  # nothing of the fall is known before it
+
+
+def test_time_in_the_market_counts_trades_closed_in_their_bar():
+    n = 50
+    df = pd.DataFrame({"timestamp": pd.date_range("2024-01-01", periods=n, freq="1h", tz="UTC"), "open": 100., "high": 101., "low": 99., "close": 100., "volume": 1.})
+    r = backtest(df, np.full(n, 2), np.full(n, .5), np.full(n, .5), Costs(0, 0, 0))
+    assert len(r.trades) == n - 1 and r.metrics["exposure"] == pytest.approx(1 - 1 / n)

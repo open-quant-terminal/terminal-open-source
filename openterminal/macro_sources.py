@@ -10,6 +10,7 @@ import zipfile
 from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, date, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from pathlib import Path
 from zoneinfo import ZoneInfo
 
 import httpx
@@ -141,8 +142,8 @@ def parse_frb(raw: str, names: dict[str, str], since: str) -> dict[str, Line]:
 
 def frb(release: str, names: dict[str, str], since: str = "2007-01-01") -> dict:
     pack = zipfile.ZipFile(io.BytesIO(fetch("https://www.federalreserve.gov/datadownload/Output.aspx", {"rel": release, "filetype": "zip"}).content))
-    info = pack.getinfo(f"{release}_data.xml")
-    return {"published": "{:04d}-{:02d}-{:02d}".format(*info.date_time[:3]), "series": parse_frb(pack.read(info).decode(), names, since)}
+    info = pack.getinfo(f"{release}_data.xml")  # its date is the one of the file, not of the release: it is not shown
+    return {"published": None, "series": parse_frb(pack.read(info).decode(), names, since)}
 
 
 BALANCE = {"assets": "RESPPA_N.WW", "treasuries": "RESPPALGUO_N.WW", "mortgages": "RESPPALGASMO_N.WW", "loans": "RESPPALD_N.WW", "repos": "RESPPALGTR_N.WW",
@@ -212,6 +213,14 @@ def census_calendar() -> list[dict]:
     return out
 
 
+def bls_calendar() -> tuple[list[dict], str]:
+    """Jobs, inflation and producer prices for the whole year, copied from the schedule of the Bureau of Labor Statistics: its site turns programs away. And the last day it covers."""
+    book = json.loads((Path(__file__).parent / "bls_calendar.json").read_text("utf-8"))
+    rows = [{"time": datetime.fromisoformat(f"{d}T{r['at']}").replace(tzinfo=NEW_YORK).astimezone(UTC).isoformat(), "title": r["title"], "source": "BLS", "country": "US"}
+            for r in book["releases"] for d in r["days"]]
+    return rows, book["until"]
+
+
 def econ_calendar() -> list[dict]:
     today = datetime.now(NEW_YORK).date()
     after = (today.replace(day=1) + timedelta(days=32)).replace(day=1)
@@ -230,7 +239,8 @@ def econ_calendar() -> list[dict]:
 
 LABOUR = {
     "cpi": "CUSR0000SA0", "core": "CUSR0000SA0L1E", "goods": "CUSR0000SACL1E", "services": "CUSR0000SASLE", "shelter": "CUSR0000SAH1", "other_services": "CUSR0000SASL2RS",
-    "energy": "CUSR0000SA0E", "food": "CUSR0000SAF1", "cpi_raw": "CUUR0000SA0", "core_raw": "CUUR0000SA0L1E", "ppi": "WPSFD4", "ppi_core": "WPSFD49116",
+    "energy": "CUSR0000SA0E", "food": "CUSR0000SAF1", "cpi_raw": "CUUR0000SA0", "core_raw": "CUUR0000SA0L1E", "goods_raw": "CUUR0000SACL1E", "services_raw": "CUUR0000SASLE",
+    "shelter_raw": "CUUR0000SAH1", "other_services_raw": "CUUR0000SASL2RS", "energy_raw": "CUUR0000SA0E", "food_raw": "CUUR0000SAF1", "ppi": "WPSFD4", "ppi_core": "WPSFD49116",
     "unemployment": "LNS14000000", "underused": "LNS13327709", "participation": "LNS11300000", "prime": "LNS12300060", "jobless": "LNS13000000",
     "payrolls": "CES0000000001", "private": "CES0500000001", "wage": "CES0500000003", "hours": "CES0500000002",
     "openings": "JTS000000000000000JOL", "quits": "JTS000000000000000QUR", "hires": "JTS000000000000000HIL"}
@@ -245,10 +255,12 @@ def parse_bls(reply: dict) -> dict[str, Line]:
 
 
 def labour() -> dict[str, Line]:
-    """One request for every series: without a key, the BLS allows 25 series a request and 25 requests a day."""
+    """Two requests for every series: without a key, the BLS allows 25 series a request and 25 requests a day."""
     now = datetime.now(NEW_YORK).year
-    return parse_bls(fetch("https://api.bls.gov/publicAPI/v2/timeseries/data/", method="POST",
-                           json={"seriesid": list(LABOUR.values()), "startyear": str(now - 9), "endyear": str(now)}).json())
+    ids, out = list(LABOUR.values()), {}
+    for part in (ids[:25], ids[25:]):
+        out |= parse_bls(fetch("https://api.bls.gov/publicAPI/v2/timeseries/data/", method="POST", json={"seriesid": part, "startyear": str(now - 9), "endyear": str(now)}).json())
+    return out
 
 
 def parse_claims(raw: str) -> dict[str, Line]:
@@ -356,7 +368,7 @@ def stress() -> dict[str, Line]:
 # ---------------------------------------------------------------- positions (CFTC)
 
 FUTURES = [
-    ("13874A", "S&P 500", "equity"), ("209742", "Nasdaq 100", "equity"), ("239742", "Russell 2000", "equity"), ("124603", "Dow Jones", "equity"), ("1170E1", "VIX", "equity"),
+    ("13874A", "S&P 500 E-mini", "equity"), ("209742", "Nasdaq 100", "equity"), ("239742", "Russell 2000", "equity"), ("124603", "Dow Jones", "equity"), ("1170E1", "VIX", "equity"),
     ("042601", "US 2Y", "rates"), ("044601", "US 5Y", "rates"), ("043602", "US 10Y", "rates"), ("020601", "US 30Y", "rates"), ("134741", "SOFR 3M", "rates"), ("045601", "Fed Funds", "rates"),
     ("099741", "Euro", "currency"), ("097741", "Yen", "currency"), ("096742", "British pound", "currency"), ("092741", "Swiss franc", "currency"), ("090741", "Canadian dollar", "currency"),
     ("232741", "Australian dollar", "currency"), ("112741", "NZ dollar", "currency"), ("095741", "Mexican peso", "currency"),

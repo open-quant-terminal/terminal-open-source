@@ -427,8 +427,9 @@ def judas(df):
 
 def _opening(days):
     def fn(df):
-        """Prices between the last close and the next open. The trading day starts at 18:00 in New York, the week on Sunday at 18:00."""
-        t = (ny(df) + pd.Timedelta(hours=6)).dt.floor("D")
+        """Prices between the last close and the next open. The trading day starts at 18:00 in New York. The week starts on Sunday at 17:00, when currencies reopen:
+        futures, closed until 18:00, get the same gap."""
+        t = (ny(df) + pd.Timedelta(hours=7 if days == 7 else 6)).dt.floor("D")
         if days == 7:
             t = t - pd.to_timedelta(t.dt.day_of_week, unit="D")
         new = (t != t.shift()) & (np.arange(len(t)) > 0)

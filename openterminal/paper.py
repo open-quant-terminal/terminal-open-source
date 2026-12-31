@@ -8,7 +8,7 @@ from __future__ import annotations
 import json
 import threading
 import uuid
-from dataclasses import asdict, fields
+from dataclasses import asdict, fields, replace
 from datetime import UTC, datetime
 
 import numpy as np
@@ -16,7 +16,7 @@ import pandas as pd
 
 from . import costs as costing
 from .connectors import CONNECTORS, SourceLimit
-from .data import TIMEFRAMES, home, load, names, normalize, safe_name, save
+from .data import TIMEFRAMES, home, load, names, normalize, rescale, safe_name, save
 from .engine import Account, Costs, Result, backtest
 from .indicators import CATALOG, Cache
 from .strategy import SIDES, _all, _operand, signals, validate
@@ -57,13 +57,14 @@ def start(spec: dict, connector: str, symbol: str, tf: str, money: dict | None =
         raise ValueError("cash must be positive")
     sid = uuid.uuid4().hex[:10]
     bars = _opening(connector, symbol, tf)
-    if (money or {}).get("auto"):
-        costs = costing.for_feed(connector, symbol, tf, float(bars["close"].iloc[-1]))
+    if (money or {}).get("auto") or (money or {}).get("rates"):
+        usual = costing.for_feed(connector, symbol, tf, float(bars["close"].iloc[-1]))
+        costs = usual if money.get("auto") else replace(costs, carry=usual.carry)
     save(f"paper-{sid}", bars)
     with _lock:
         all_ = sessions()
         all_[sid] = {"id": sid, "spec": spec, "connector": connector, "symbol": symbol, "tf": tf, "cash": account.cash, "money": {**asdict(costs), **asdict(account)},
-                     "created": datetime.now(UTC).isoformat(), "start": bars["timestamp"].iloc[-1].isoformat()}
+                     "created": datetime.now(UTC).isoformat(), "start": bars["timestamp"].iloc[-1].isoformat(), "waits": True}
         _write(all_)
     return sid
 
@@ -166,6 +167,11 @@ def _poll(key: str, connector: str, symbol: str, tf: str, bars: pd.DataFrame) ->
             new = con.since(symbol, tf, last)
         else:
             new = con.fetch(symbol, tf, int(min((now - last).total_seconds() / step + 5, 5000)))
+            if len(new) and new["timestamp"].iloc[-1] > last:
+                if new["timestamp"].iloc[0] > last:
+                    raise ValueError("Le terminal est resté fermé trop longtemps pour ce rythme de bougies : il en manque. Démarre une nouvelle session.")
+                by = rescale(bars, new)[1]  # what the account has already lived is never rewritten: the new prices come to its scale
+                new = new.assign(**{c: new[c] / by for c in ("open", "high", "low", "close")})
         new = new[new["timestamp"] > last]
         a.update(read=now, error=None)
     except Exception as e:  # said on the screen, and asked again later
@@ -193,7 +199,7 @@ def account(session: dict, bars: pd.DataFrame) -> tuple[Result, int, tuple, Cach
     cache = Cache(bars)
     target, sl, tp = signals(session["spec"], cache)
     target = target.copy()
-    target[:first] = 0
+    target[:first + bool(session.get("waits"))] = 0  # the bar being formed when it was opened has already left its open behind
     return backtest(bars, target, sl, tp, *_money(session)), first, (target, sl, tp), cache
 
 

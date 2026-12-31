@@ -89,7 +89,7 @@ export const SERVER: Record<string, string> = {
   "Tendance obtenue en retirant le cycle dominant (transformée de Hilbert).": "Trend obtained by removing the dominant cycle (Hilbert transform).",
   "Deux lignes de milieu de zone, et un nuage projeté vers l'avant.": "Two range midlines, and a cloud projected forward.",
   "Moyenne qui accélère quand le prix avance droit et ralentit quand il hésite.": "Average that speeds up when price moves straight and slows down when it hesitates.",
-  "Canal placé à plusieurs ATR autour d'une moyenne.": "Channel placed several ATR around an average.",
+  "Canal placé à plusieurs ATR autour de la moyenne exponentielle du prix typique (haut + bas + clôture) / 3.": "Channel placed several ATR around the exponential average of the typical price (high + low + close) / 3.",
   "Moyenne mobile dont le type se choisit par un paramètre.": "Moving average with a choice of type.",
   "Moyenne entourée de deux lignes à pourcentage fixe.": "Average with two lines at a fixed percentage.",
   "Moyenne d'Ehlers réglée sur la phase du cycle, avec sa suiveuse FAMA.": "Ehlers average tuned by the cycle phase, with its follower FAMA.",
@@ -327,7 +327,7 @@ export const SERVER: Record<string, string> = {
   "Prix d'ouverture à minuit, heure de New York.": "Open at midnight, New York time.",
   "Plus haut et plus bas de la dernière session asiatique terminée, de 20h à minuit à New York.": "High and low of the last finished Asian session, from 20h to midnight in New York.",
   "Range asiatique dépassé puis repris en clôture, entre minuit et 5h à New York.": "Asian range exceeded then taken back on the close, between midnight and 5h in New York.",
-  "Écart entre la dernière clôture de la semaine et l'ouverture du dimanche 18h à New York.": "Gap between the last close of the week and the Sunday open at 18h in New York.",
+  "Écart entre la dernière clôture de la semaine et la réouverture du dimanche, 17h à New York pour les devises, 18h pour les futures.": "Gap between the last close of the week and the Sunday reopening, 17h in New York for currencies, 18h for futures.",
   "Écart entre la clôture et l'ouverture de la journée de trading, à 18h à New York.": "Gap between the close and the open of the trading day, at 18h in New York.",
   "Volume acheteur moins volume vendeur, estimé par la place de la clôture dans la bougie.": "Buying volume minus selling volume, estimated from the place of the close in the bar.",
   "Delta estimé rapporté au volume des n dernières bougies, en %.": "Estimated delta divided by the volume of the last n bars, in %.",
@@ -2246,6 +2246,9 @@ export const SERVER: Record<string, string> = {
   "Elle perd déjà avec les frais prévus. Doublés, ils la mènent à {r:%}. Tu n'avais mis aucun frais, on a pris des frais ordinaires.": "It already loses at the planned costs. Doubled, they bring it to {r:%}. You had set no costs, so ordinary ones were used.",
 }
 export const SERVER_RULES: [RegExp, string][] = [
+  [new RegExp("^Il manque des prix entre le (.+) et le (.+)\\. Rien n'a été ajouté\\. Clique sur Historique max pour compléter\\.$"), "Prices are missing between $1 and $2. Nothing was added. Click Full history to complete."],
+  [new RegExp("^(\\d+) dates illisibles dans ce fichier, par exemple « (.+) »\\. Écris-les 2026-04-03 09:30\\.$"), "$1 unreadable dates in this file, for example “$2”. Write them 2026-04-03 09:30."],
+  [new RegExp("^Emploi et inflation : dates connues jusqu'au (.+)\\. Mets le terminal à jour pour la suite\\.$"), "Jobs and inflation: dates known until $1. Update the terminal for what follows."],
   [new RegExp("^(\\d+) modifiés?$"), "$1 changed"],
   [new RegExp("^Écart médian au prix (.+)$"), "Median distance to price $1"],
   [new RegExp("^Export inconnu : (.*)\\. Choisis (.+)\\.$"), "Unknown export: $1. Choose $2."],

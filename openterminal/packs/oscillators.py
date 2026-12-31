@@ -9,7 +9,7 @@ import numpy as np
 import pandas as pd
 from numba import njit
 
-from ..extra import apart, in_atr
+from ..extra import apart, in_atr, trading_day
 from . import Entry
 
 PI = np.pi
@@ -1467,8 +1467,11 @@ def weekday_volume(df, weeks=4):
 
 
 def day_rvol(df, days=10):
-    total = df["volume"].groupby(df["timestamp"].dt.floor("D")).cumsum().to_numpy("float64")
-    return _same_slot(_slot(df)[0], total, _int(days)),
+    t = df["timestamp"]
+    if (trading_day(df) != t.dt.floor("D")).any():  # a market that reopens on Sunday evening: its day runs from 17:00 to 17:00 in New York
+        t = t.dt.tz_convert("America/New_York").dt.tz_localize(None) + pd.Timedelta(hours=7)
+    total = df["volume"].groupby(t.dt.floor("D")).cumsum().to_numpy("float64")
+    return _same_slot((t.dt.hour * 60 + t.dt.minute).to_numpy("int64"), total, _int(days)),
 
 
 def volume_spike(df, n=20, mult=2.0):
@@ -1892,7 +1895,7 @@ _add("IMPULSEMACD", "Impulse MACD", G, {"n": 34, "signal": 9}, ("line", "signal"
      "signal = moyenne simple de line sur signal barres, histogram = line - signal.", "wil ema", "impulse macd, macd impulsion", ("signed",))
 _add("TDREI", "TD Range Expansion Index", G, {"n": 5}, ("rei",), td_rei,
      "Mesure la vitesse du prix, mise à zéro quand le mouvement est trop régulier pour annoncer un retournement.", "Au-dessus de 45 le prix est tendu à la hausse, au-dessous de -45 à la baisse.",
-     "Version de Tom DeMark. X = (H - H[2]) + (L - L[2]), mis à 0 si H[2] < C[7] et H[2] < C[8] et H < H[5] et H < H[6], ou si L[2] > C[7] et L[2] > C[8] et L > L[5] et L > L[6]. X est NaN sur les 8 premières barres. "
+     "Version de Tom DeMark, avec H[5], H[6] et L[5], L[6] : certaines plateformes croisent hauts et bas. X = (H - H[2]) + (L - L[2]), mis à 0 si H[2] < C[7] et H[2] < C[8] et H < H[5] et H < H[6], ou si L[2] > C[7] et L[2] > C[8] et L > L[5] et L > L[6]. X est NaN sur les 8 premières barres. "
      "REI = 100 × somme de X sur n barres / somme sur n barres de (valeur absolue de H - H[2] + valeur absolue de L - L[2]), 0 si le diviseur est nul.", "", "td rei, range expansion index, demark rei", ("signed",), (-100, 100))
 _add("RAINBOWOSC", "Rainbow Oscillator", G, {"n": 10}, ("line", "width"), rainbow,
      "L'écart entre le prix et dix moyennes empilées, et la largeur de cet arc-en-ciel.", "Au-dessus de zéro le prix est au-dessus de l'arc-en-ciel, et une grande largeur montre une tendance avancée.",
@@ -2080,7 +2083,7 @@ _add("WEEKDAYVOL", "Volume against the Same Weekday", W, {"weeks": 4}, ("ratio",
      "volume relatif par jour, rvol weekday, volume du lundi", ("strength",), (0, None))
 _add("RVOLDAY", "Relative Volume of the Day so far", W, {"days": 10}, ("ratio",), day_rvol,
      "Le volume du jour jusqu'ici, comparé à celui des jours passés à la même heure.", "Au-dessus de 1 la journée est plus active que d'habitude.",
-     "T = somme de V depuis 00:00 UTC, barre courante comprise. Résultat = T / moyenne simple des days valeurs précédentes de T à la même heure et même minute de début de barre (UTC). NaN s'il y en a moins de days ou si la moyenne est nulle.", "",
+     "T = somme de V depuis le début du jour, barre courante comprise. Le jour commence à 00:00 UTC, ou à 17:00 à New York pour un marché qui rouvre le dimanche soir. Résultat = T / moyenne simple des days valeurs précédentes de T à la même heure et même minute du jour. NaN s'il y en a moins de days ou si la moyenne est nulle.", "",
      "rvol cumulé, relative volume day, volume relatif du jour, rvol at time", ("strength",), (0, None))
 _add("VOLSPIKE", "Volume Spike", W, {"n": 20, "mult": 2.0}, SIDE, volume_spike,
      "Repère une barre au volume anormalement fort, avec sa couleur.", "1 pour un pic sur une barre de hausse, -1 sur une barre de baisse.",

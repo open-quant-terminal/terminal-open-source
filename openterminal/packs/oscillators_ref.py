@@ -4,6 +4,7 @@ from __future__ import annotations
 import math
 
 import numpy as np
+import pandas as pd
 
 NAN = math.nan
 PI = math.pi
@@ -1161,11 +1162,13 @@ def _same_weekday(d, p):
 
 
 def _so_far(d, p):
-    s, day, out = 0.0, None, []
-    for t, v in zip(d["timestamp"], cols(d)[4], strict=True):
+    s, day, out, when = 0.0, None, [], list(d["timestamp"])
+    if {t.weekday() for t in when} >= {4, 6} and 5 not in {t.weekday() for t in when}:  # closed on Saturday, open on Sunday evening
+        when = [t.tz_convert("America/New_York").replace(tzinfo=None) + pd.Timedelta(hours=7) for t in when]
+    for t, v in zip(when, cols(d)[4], strict=True):
         s, day = v if t.date() != day else s + v, t.date()
         out.append(s)
-    return against_past([(t.hour, t.minute) for t in d["timestamp"]], np.array(out), int(p["days"]))
+    return against_past([(t.hour, t.minute) for t in when], np.array(out), int(p["days"]))
 
 
 def _spike(d, p):

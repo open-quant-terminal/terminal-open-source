@@ -6,7 +6,7 @@ until the first withdrawal. Days are the strategy's own days, replayed in random
 from __future__ import annotations
 
 import json
-from collections.abc import Callable
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, replace
 from functools import lru_cache
 from pathlib import Path
@@ -99,7 +99,7 @@ class Days(NamedTuple):
     low: np.ndarray      # worst point, 0 or less
     high: np.ndarray     # best point, 0 or more
     drop: np.ndarray     # largest fall from a peak of the same day
-    traded: np.ndarray   # 1 when a position was open
+    traded: np.ndarray   # 1 when a trade was opened: holding one does not count as a trading day
 
 
 @njit(cache=True)
@@ -121,9 +121,8 @@ def daily(result: Result | tuple[Days, float]) -> tuple[Days, float]:
     eq, worst, best = (np.asarray(x, "float64") for x in (result.equity, result.worst, result.equity if result.best is None else result.best))
     first = np.flatnonzero(np.r_[True, day[1:] != day[:-1]])  # where each day starts
     drop = _falls(eq, worst, best, day)
-    used = np.asarray(result.position != 0, "float64")
-    for t in result.trades:
-        used[int(t[0])] = used[int(t[1])] = 1.0
+    used = np.zeros(len(eq))
+    used[result.trades[:, 0].astype(int)] = 1.0
     f = {"close": eq[np.r_[first[1:], len(eq)] - 1], "worst": np.minimum.reduceat(worst, first), "best": np.maximum.reduceat(best, first), "drop": np.maximum.reduceat(drop, first),
          "used": np.maximum.reduceat(used, first)}
     start = np.r_[eq[0], f["close"][:-1]]
@@ -301,20 +300,34 @@ def challenge(result: Result | tuple[Days, float], rules: Rules = Rules(), paths
             "sample": [{"state": int(s), "equity": [1.0, *(round(float(v), 5) for v in row if np.isfinite(v))]} for s, row in zip(state, trace, strict=False)] if sample else []}
 
 
-def sizes(result: Result | tuple[Days, float], rules: Rules, scales=SCALES, paths: int = PATHS, seed: int = 0, part: str = "all") -> list[dict]:
-    days, calendar = daily(result)
-    days = cut(days, part)
-    out, _ = play(days, rules, scales, paths, seed, calendar)
+def resized(account: Account, scale: float) -> Account:
+    """The same account with larger or smaller positions, with a stop or without. The leverage cap stays."""
+    return replace(account, risk=min(1.0, account.risk * scale), allocation=account.allocation * scale)
+
+
+Sized = Mapping[float, Result | tuple[Days, float]]
+
+
+def play_sizes(runs: Sized, rules: Rules, paths: int, seed: int, part: str = "all") -> tuple[np.ndarray, float]:
+    """Every size replayed from its own backtest: doubling the days of a small one would forget the leverage cap."""
+    got = [daily(r) for r in runs.values()]
+    return np.concatenate([play(cut(d, part), rules, [1.0], paths, seed, calendar)[0] for d, calendar in got]), got[0][1]
+
+
+def sizes(runs: Sized, rules: Rules, paths: int = PATHS, seed: int = 0, part: str = "all") -> list[dict]:
+    """`runs`: the backtest at each size, see `resized`."""
+    scales = list(runs)
+    out, calendar = play_sizes(runs, rules, paths, seed, part)
     won, net = goal(out, rules).mean(axis=1), (out[..., 4] * rules.share).mean(axis=1) - bill(out, rules, calendar).mean(axis=1)
     side = 0 if rules.targets else 2
     return [{"scale": float(s), "pass": float(won[i]), "daily_loss": float((out[i, :, side] == LOST_DAY).mean()), "total_loss": float((out[i, :, side] == LOST_TOTAL).mean()),
              "paid": float((out[i, :, 2] == PASSED).mean()), "expected": float(net[i])} for i, s in enumerate(scales)]
 
 
-def compare(result: Result, paths: int = 600, seed: int = 1, shown: int = PATHS, tell: Callable | None = None) -> list[dict]:
+def compare(runs: Sized, paths: int = 600, seed: int = 1, shown: int = PATHS, tell: Callable | None = None) -> list[dict]:
     """The same strategy in every account of the catalogue, at the size that passes most often."""
-    days, calendar = daily(result)
-    if len(days.ret) < 30:
+    runs, scales = {s: daily(r) for s, r in runs.items()}, list(runs)
+    if len(runs[1.0][0].ret) < 30:
         raise ValueError("at least 30 days of history are needed")
     rows = []
     for i, a in enumerate(catalogue()["accounts"]):
@@ -323,12 +336,12 @@ def compare(result: Result, paths: int = 600, seed: int = 1, shown: int = PATHS,
             tell(i + 1)
         if rules is None:
             continue
-        out, _ = play(days, rules, SCALES, paths, seed, calendar)
+        out, calendar = play_sizes(runs, rules, paths, seed)
         won = goal(out, rules).mean(axis=1)
         z = int(np.argmax(won))
-        fresh, _ = play(days, rules, SCALES[z:z + 1], shown, 0, calendar)  # other draws: the best of eight is flattered by its own. The same ones as `challenge`
+        fresh, _ = play_sizes({scales[z]: runs[scales[z]]}, rules, shown, 0)  # other draws: the best of eight is flattered by its own. The same ones as `challenge`
         income, cost = fresh[0, :, 4] * rules.share, bill(fresh, rules, calendar)[0]
-        rows.append({"id": a["id"], "scale": float(SCALES[z]), "pass": float(goal(fresh, rules).mean()), "paid": float((fresh[0, :, 2] == PASSED).mean()),
+        rows.append({"id": a["id"], "scale": float(scales[z]), "pass": float(goal(fresh, rules).mean()), "paid": float((fresh[0, :, 2] == PASSED).mean()),
                      "luck": luck(rules) if rules.targets else None, "cost": float(cost.mean() * a["size"]) if a["price"] else None,
                      "expected": float((income.mean() - cost.mean()) * a["size"]) if a["price"] and a["share"] else None})
     return rows
@@ -370,7 +383,8 @@ def search(specs: list[dict], cache: Cache, rules: Rules = Rules(), costs: Costs
             say(i + 1, log=("best", {"name": s["name"], "rate": best, "risk": float(SCALES[z] * account.risk)}))
         if (i + 1) % max(50, len(specs) // 10) == 0:
             say(i + 1, log=("done", {"n": i + 1, "count": len(specs), "kept": len(rows) + 1, "few": few}))
-        rows.append({"id": s["id"], "name": s["name"], "spec": s, "scale": float(SCALES[z]), "risk": float(min(1, SCALES[z] * account.risk)), "past": float(past[z]),
+        rows.append({"id": s["id"], "name": s["name"], "spec": s, "scale": float(SCALES[z]), "past": float(past[z]),
+                     "risk": resized(account, SCALES[z]).risk, "allocation": resized(account, SCALES[z]).allocation,
                      "trades": len(r.trades), "total_return": r.metrics["total_return"], "days": n})
         unseen = Days(*(x[k:] for x in days))
         rows[-1]["unseen"] = float(rates(unseen, rules, SCALES[z:z + 1], seed=1, calendar=calendar)[0])
@@ -378,7 +392,7 @@ def search(specs: list[dict], cache: Cache, rules: Rules = Rules(), costs: Costs
     top = rows[:keep]
     say(len(specs), stage="check", log=("sorted", {"kept": len(rows), "few": few, "top": len(top)}))
     for r in top:  # the risk is really set in the engine, then the very function of the other screen answers
-        real = run(r["spec"], cache, costs, replace(account, risk=min(1.0, r["risk"])))
+        real = run(r["spec"], cache, costs, resized(account, r["scale"]))
         r["past"] = challenge(real, rules, part="past", sample=False)["pass"]
         x = challenge(real, rules, part="unseen", sample=False)
         r["unseen"], r["paid"], r["expected"] = x["pass"], x["paid"], x["expected"]

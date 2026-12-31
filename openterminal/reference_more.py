@@ -478,7 +478,7 @@ def _trend_magic(d, p):
 
 def _ttm(d, p):
     _, h, low, c, _ = cols(d)
-    return np.array([0.0 if np.isnan(x) else 1.0 if x > 0 else -1.0 for x in side_of(c, ago(sma((h + low) / 2, p["n"])))])
+    return np.array([0.0 if np.isnan(x) else float(np.sign(x)) for x in side_of(c, ago(sma((h + low) / 2, p["n"])))])
 
 
 def _kroll(d, p):

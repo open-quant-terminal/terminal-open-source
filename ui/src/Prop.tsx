@@ -40,7 +40,7 @@ export function Prop(c: Ctx) {
   const pick = (x?: Account) => { if (x) { setId(x.id); localStorage.setItem('prop-account', x.id) } }
   if (!book || !a) return <Empty>Lecture des règles…</Empty>
   /** From a generated row to the simulator: same market, account, rules and risk, so the same figures. */
-  const show = async (x: Row, dataset: string, was: Asked) => { try { await c.reload(dataset); setId(was.id); localStorage.setItem('prop-account', was.id); setOwn(JSON.stringify(book.accounts.find(k => k.id === was.id)?.rules) === JSON.stringify(was.rules) ? undefined : { id: was.id, rules: was.rules }); c.setMoney({ ...was.money, currency: c.money.currency, risk: x.risk }); c.setSpec(x.spec); setPart('unseen'); setTurn(n => n + 1); setTab('one') } catch (e) { c.fail(e) } }
+  const show = async (x: Row, dataset: string, was: Asked) => { try { await c.reload(dataset); setId(was.id); localStorage.setItem('prop-account', was.id); setOwn(JSON.stringify(book.accounts.find(k => k.id === was.id)?.rules) === JSON.stringify(was.rules) ? undefined : { id: was.id, rules: was.rules }); c.setMoney({ ...was.money, currency: c.money.currency, risk: x.risk, allocation: x.allocation }); c.setSpec(x.spec); setPart('unseen'); setTurn(n => n + 1); setTab('one') } catch (e) { c.fail(e) } }
   const p = { c, a, rules }, left = <Card a={a} book={book} rules={rules} own={own?.id === a.id} edit={r => setOwn(r && { id: a.id, rules: r })} />, chooser = <Chooser book={book} a={a} pick={pick} />, tabs = <Tabs list={TABS} on={tab} set={setTab} />
   return <div className="sx-inst rows"><Keep on={tab} show={{ make: () => <Make {...p} show={show} chooser={chooser} tabs={tabs} left={left} />, one: () => <One {...p} turn={turn} part={part} setPart={setPart} chooser={chooser} tabs={tabs} left={left} />, all: () => <All c={c} book={book} a={a} pick={pick} tabs={tabs} left={left} /> }} /></div>
 }
@@ -103,7 +103,7 @@ function Edit({ rules: r, set }: { rules: RulesOf; set: (r: RulesOf) => void }) 
     {p('consistency', 'Un seul jour, au plus (% du gain)')}{d('min_days', 'Jours minimum')}{d('max_days', 'Jours maximum, 0 = illimité', 1000)}{p('price', 'Prix (% du compte)')}{p('share', 'Ta part des gains (%)')}{d('payout_days', 'Jours avant le premier retrait')}{d('payout_winning_days', 'Jours gagnants avant le retrait')}</div>
 }
 
-type Row = { id: string; name: string; spec: Spec; scale: number; risk: number; past: number; unseen: number; paid: number; expected: number; trades: number; total_return: number }
+type Row = { id: string; name: string; spec: Spec; scale: number; risk: number; allocation: number; past: number; unseen: number; paid: number; expected: number; trades: number; total_return: number }
 type Found = { data?: Used; tested: number; eligible: number; days: number; unseen_days: number; luck: number | null; all_unseen: number | null; top_past: number | null; top_unseen: number | null; rows: Row[]; spread: number[]; dataset: string; rules: RulesOf }
 const STAGES = [['prices', 'Prix'], ['test', 'Tests sur le passé'], ['check', 'Jours jamais vus']] as const
 
@@ -114,7 +114,7 @@ function Make({ c, a, rules, chooser, tabs, left, show }: Part & { show: (x: Row
   const asked = { market: market || null, dataset: market ? null : c.dataset, tf, style, count, rules, account: a.id, money: c.money }
   const fit = useFit(market || !c.dataset ? [] : [c.dataset], a.id, true), plan = usePlan(market, tf, a.id, job.busy)
   const go = () => { setSaved(false); setFilm(false); job.start('/jobs/prop', { ...asked, seed: Math.floor(Math.random() * 1e6) }, { ...asked, market: market ? m?.markets.find(x => x.id === market)?.label ?? market : title(c.dataset), id: a.id, account: `${a.firm} ${a.program} ${num(a.size, 0)}`, size: a.size, currency: a.currency }) }
-  const open = async (x: Row) => { try { await c.reload(r!.dataset); c.setMoney({ ...(was?.money ?? c.money), currency: c.money.currency, risk: x.risk }); c.setSpec(x.spec); c.go('backtest') } catch (e) { c.fail(e) } }
+  const open = async (x: Row) => { try { await c.reload(r!.dataset); c.setMoney({ ...(was?.money ?? c.money), currency: c.money.currency, risk: x.risk, allocation: x.allocation }); c.setSpec(x.spec); c.go('backtest') } catch (e) { c.fail(e) } }
   const test = (x: Row) => <Go run={e => { e.stopPropagation(); open(x) }} />
   const top = r ? Math.max(...r.spread, 1) : 1, N = r?.spread.length ?? 1, rates = job.run?.rates ?? [], luck = job.run?.log.find(l => l.kind === 'rules')?.luck as number | null | undefined, best = Math.max(-1, ...rates)
   const old = !!was && JSON.stringify(was.rules) !== JSON.stringify(rules)
@@ -126,7 +126,7 @@ function Make({ c, a, rules, chooser, tabs, left, show }: Part & { show: (x: Row
       {job.busy || (film && job.run) || (job.run && !r) ? <Console run={job.run} busy={job.busy} stages={STAGES} goal={was?.rules && { targets: was.rules.targets.length ? was.rules.targets : [.02], loss: was.rules.max_loss }} extra={[['Assez de trades', num(rates.filter(x => x >= 0).length, 0)], ['Mieux que pile ou face', luck == null ? '–' : num(rates.filter(x => x > luck).length, 0)], ['Meilleur taux, passé', best < 0 ? '–' : pct(best, 0)]]} />
       : !r ? <div className="how-gen"><h1>{`${count} stratégies, un compte ${a.firm}`}</h1><Path list={[
         { name: 'Assembler', pic: 'build', what: "Le moteur tire au hasard une entrée, de zéro à deux filtres, un stop et un objectif. Deux stratégies ne sont jamais les mêmes.", detail: ['Tendance, retournement ou cassure', 'Filtre de tendance, de force ou d\'heure', 'Stop de 1 à 4 ATR', 'Objectif de 1 à 3 fois le stop'] },
-        { name: 'Jouer', pic: 'play', what: 'Chaque stratégie passe dans le moteur de backtest avec les frais.', detail: ['Spread, glissement et commission', 'Moins de 30 trades, écartée'] },
+        { name: 'Jouer', pic: 'play', what: 'Chaque stratégie passe dans le moteur de backtest avec les frais.', detail: ['Spread, glissement, commission et nuits', 'Moins de 30 trades, écartée'] },
         { name: 'Appliquer les règles', pic: 'rules', what: 'Ses journées sont rejouées des centaines de fois sous les règles du compte, à plusieurs tailles de position.', detail: ['Sur les premiers 70% des jours'] },
         { name: 'Classer', pic: 'rank', what: 'Les meilleures sur ces jours sont gardées. À ce stade, une partie doit son rang à la chance.', detail: ['Rang donné par le passé seul', 'Taille de position choisie ici'] },
         { name: 'Juger', pic: 'seal', what: "Les derniers 30% des jours n'ont servi à aucun choix. C'est leur taux de réussite qui compte.", detail: ['Regardés une seule fois', 'Comparés au pile ou face'], tone: 'main' }]} /></div>

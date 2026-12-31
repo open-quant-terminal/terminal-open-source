@@ -945,7 +945,7 @@ PREVIOUS = {"week": ("la semaine précédente", "semaine du lundi 00:00 UTC au d
 
 def previous_of(unit):
     who, which = PREVIOUS[unit]
-    return f"O, H, B, C = première ouverture, plus haut, plus bas et dernière clôture {('de ' + who).replace('de le ', 'du ')} ({which}), c'est-à-dire de la période d'avant présente dans le tableau. {PART} Vide pendant la première période."
+    return f"O, H, B, C = première ouverture, plus haut, plus bas et dernière clôture {('de ' + who).replace('de le ', 'du ')} ({which}), c'est-à-dire de la période d'avant présente dans le tableau. {PART if unit != 'week' else 'Une première semaine commencée en route ne compte pas.'} Vide tant qu'aucune période n'est finie."
 
 
 def pivots(kind, label, outputs, fn, recipe, words, stance):

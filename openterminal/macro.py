@@ -14,7 +14,7 @@ import httpx
 
 from .connectors import get_key, has_key
 from .data import home
-from .macro_sources import AGENT, census_calendar, econ_calendar, upcoming_auctions
+from .macro_sources import AGENT, bls_calendar, census_calendar, econ_calendar, upcoming_auctions
 
 NEW_YORK = ZoneInfo("America/New_York")
 _locks: defaultdict[str, threading.Lock] = defaultdict(threading.Lock)  # one slow source must not hold the others
@@ -48,7 +48,7 @@ def cached(name: str, hours: float, build):
 
 # ---------------------------------------------------------------- calendar
 
-HIGH = re.compile(r"FOMC|JOLTS|ISM |Gross Domestic|^GDP|Personal Income|Consumer Price|Employment Situation|Producer Price|"
+HIGH = re.compile(r"FOMC|JOLTS|Job Openings|Employment Cost|ISM |Gross Domestic|^GDP|Personal Income|Consumer Price|Employment Situation|Producer Price|"
                   r"Monthly Sales for Retail|New Residential Construction|Durable Goods|Initial Claims", re.I)
 
 
@@ -121,6 +121,9 @@ def _fred(start: date, end: date) -> list[dict]:
             for r in rows if HIGH.search(r["release_name"])]
 
 
+SHARED = ("international trade", "consumer price index", "producer price index", "employment situation", "job openings", "employment cost index", "productivity and costs", "import and export price")
+
+
 def calendar(days_back: int = 7, days_ahead: int = 75) -> dict:
     now = datetime.now(UTC)
     start, end = now - timedelta(days=days_back), now + timedelta(days=days_ahead)
@@ -129,13 +132,24 @@ def calendar(days_back: int = 7, days_ahead: int = 75) -> dict:
         "Federal Reserve": cached("fed", 12, _fed),
         "New York Fed": cached("ny_calendar", 12, econ_calendar), "Census": cached("census_calendar", 12, census_calendar), "Treasury": cached("upcoming_auctions", 6, upcoming_auctions),
     }
+    labour, until = bls_calendar()
+    parts["BLS"] = {"data": labour, "at": None}
     if has_key("FRED_API_KEY"):
         parts["FRED"] = cached("fred", 12, lambda: _fred(now.date(), end.date()))
     rows = [{"high": bool(HIGH.search(e["title"])), **e} for p in parts.values() for e in p["data"] or [] if start <= datetime.fromisoformat(e["time"]) <= end]
+    seen, once = set(), []
+    for e in rows:  # the same release announced by two agencies
+        t = re.sub(r"[^a-z ]", "", e["title"].lower())
+        mark = (e["time"], next((k for k in SHARED if k in t), t))
+        if e["source"] == "FRED" or mark not in seen:
+            once.append(e)
+        seen.add(mark)
+    rows = once
     timed = {(e["time"][:10], m[0].lower()) for e in rows if e["source"] != "FRED" and (m := HIGH.search(e["title"]))}
     rows = [e for e in rows if e["source"] != "FRED" or (e["time"][:10], HIGH.search(e["title"])[0].lower()) not in timed]  # the agencies give the hour, FRED only the day
     return {"events": sorted(rows, key=lambda e: e["time"]), "sources": {k: {"at": v["at"], "error": v.get("error")} for k, v in parts.items()},
-            "fred": has_key("FRED_API_KEY")}
+            "fred": has_key("FRED_API_KEY"), "complete": min(end.date().isoformat(), until),
+            "say": None if until >= end.date().isoformat() else f"Emploi et inflation : dates connues jusqu'au {until[8:]}/{until[5:7]}/{until[:4]}. Mets le terminal à jour pour la suite."}
 
 
 # ---------------------------------------------------------------- mood

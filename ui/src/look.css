@@ -128,3 +128,5 @@ code, time, kbd, .journal-win p { font-family: var(--mono); }
 @media (min-width: 901px) { .app:not(.wide) .dock button { height: clamp(22px, calc((100vh - 130px) / 25), 34px); } }
 @media (min-width: 701px) and (max-width: 1400px) { .sx-ribbon fieldset { padding-left: 7px !important; padding-right: 7px !important; gap: 5px !important; } .sx-ribbon label:has(> input[inputmode]) { max-width: 63px; overflow: hidden; white-space: nowrap; letter-spacing: 0; font-size: 9.5px; } .sx-ribbon label > input[inputmode] { max-width: 57px; font-size: 12.5px; padding: 0 6px; } .sx-ribbon select:not(.wide) { max-width: 104px; } .sx-ribbon .feed-open span { display: none; } .sx-ribbon > button.tall:last-child:not(.primary) { font-size: 0; gap: 0; padding: 0 6px; margin-left: 4px; } }
 .chart-in > .fill { position: absolute !important; inset: 0; min-height: 0; display: block; overflow: hidden; }
+.sx-ribbon legend .back { min-height: 0; margin-left: 6px; padding: 0; border: 0; background: none; font: inherit; color: var(--ink); text-decoration: underline; text-underline-offset: 2px; }
+@media (max-width: 1500px) { .sx-ribbon fieldset { gap: 6px; } }

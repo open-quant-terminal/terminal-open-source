@@ -89,8 +89,9 @@ def test_an_unknown_average_type_is_not_compared(bars):
     assert compare("PPO", bars, {"fastperiod": 5, "slowperiod": 9, "matype": 2}, Cache(bars).get("PPO", {"fastperiod": 5, "slowperiod": 9, "matype": 2}))["ok"]
 
 
+@pytest.mark.parametrize("part", range(4))  # in pieces, to be run side by side
 @pytest.mark.parametrize("change", ["cheap", "no volume", "short"])
-def test_no_false_alarm_on_unusual_data(bars, change):
+def test_no_false_alarm_on_unusual_data(bars, change, part):
     d = bars.copy()
     if change == "cheap":
         d[["open", "high", "low", "close"]] *= 1e-4
@@ -99,5 +100,5 @@ def test_no_false_alarm_on_unusual_data(bars, change):
     else:
         d = d.tail(60).reset_index(drop=True)
     c = Cache(d)
-    for name in CATALOG:
+    for name in list(CATALOG)[part::4]:
         assert not [x for x in sheets.checks(name, c, {}) if x["state"] == "bad"], name

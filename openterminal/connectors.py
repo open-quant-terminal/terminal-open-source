@@ -585,10 +585,9 @@ def join(old: pd.DataFrame, new: pd.DataFrame) -> tuple[pd.DataFrame, bool]:
     same = a[np.minimum(at, len(a) - 1)] == b
     moved = False
     if same.sum() >= 2:
-        ratio = new["close"].to_numpy()[same] / old["close"].to_numpy()[at[same]]
-        low, mid, high = np.quantile(ratio, [0.1, 0.5, 0.9])
-        if abs(mid - 1) > 0.002 and high - low < 0.001 * mid:
-            old, moved = old.assign(**{c: old[c] * mid for c in ("open", "high", "low", "close")}), True
+        from . import data
+        old, by = data.rescale(old, new[same])
+        moved = by != 1
     before, after = (at == 0) & ~same, at == len(a)
     out = pd.concat([x for x in (new[before], old, new[after]) if len(x)], ignore_index=True)
     inside = ~(before | after | same)
@@ -603,7 +602,7 @@ def strange(old: pd.DataFrame, new: pd.DataFrame) -> bool:
     return bool(first["timestamp"] - last["timestamp"] > pd.Timedelta(days=30) and not 1 / 3 < first["open"] / last["close"] < 3)
 
 
-def lengthen(name: str, src: dict, reached: Callable[[pd.DataFrame], None] | None = None) -> dict:
+def lengthen(name: str, src: dict, reached: Callable[[pd.DataFrame], None] | None = None, forward: bool = False) -> dict:
     """Reads only what a stored series lacks: what came after its last bar, then what came before its first one. Each piece is put aside on disk as soon as it is read,
     and the series is written once, at the end, or when the download stops for any reason. After a power cut, the next call finds the pieces."""
     from . import data
@@ -650,11 +649,11 @@ def lengthen(name: str, src: dict, reached: Callable[[pd.DataFrame], None] | Non
                 new = con.since(symbol, tf, kept["timestamp"].iloc[-1] - lap)
             else:
                 new = con.fetch(symbol, tf, int(min(behind + 5 + lap.total_seconds() / TIMEFRAMES[tf], deepest(con.id, symbol))))
-            if len(new) and new["timestamp"].iloc[0] > kept["timestamp"].iloc[-1] + max(pd.Timedelta(days=5), 3 * pd.Timedelta(seconds=TIMEFRAMES[tf])):
+            if len(new) and new["timestamp"].iloc[0] > kept["timestamp"].iloc[-1]:  # bars already stored were asked again: none came, so some are missing
                 raise ValueError("Cette série est trop ancienne pour être raccordée aux derniers prix. Charge-la de nouveau dans Connexions.")
             if len(new):
                 keep(new)
-        for df in con.older(symbol, tf, kept["timestamp"].iloc[0] + lap):
+        for df in () if forward else con.older(symbol, tf, kept["timestamp"].iloc[0] + lap):
             keep(df[df["timestamp"] < kept["timestamp"].iloc[0] + lap])
     except SourceLimit as e:
         note, complete = f"{e} Historique gardé depuis le {kept['timestamp'].iloc[0]:%d/%m/%Y}. Relance pour continuer.", False

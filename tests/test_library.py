@@ -35,6 +35,7 @@ def web():
     ("yahoo", "NQ=F", "nasdaq", "future"), ("yahoo", "^NDX", "nasdaq", "index"), ("yahoo", "EURUSD=X", "eurusd", "spot"), ("yahoo", "SPY", "spy", "share"), ("yahoo", "BTC-USD", "btc", "spot"),
     ("yahoo", "ES", "es", "share"), ("dukascopy", "US100", "nasdaq", "cfd"), ("dukascopy", "XAUUSD", "gold", "spot"), ("dukascopy", "WTI", "oil", "cfd"), ("crypto", "coinbase:BTC/USD", "btc", "spot"),
     ("crypto", "binance:BTC/USDT:USDT", "btc", "perp"), ("binancearchive", "BTC/USDT:USDT", "btc", "perp"), ("hyperliquid", "xyz:SP500", "sp500", "perp"), ("lse", "futures:SP500", "sp500", "future"),
+    ("alpaca", "BTC/USD", "btc", "spot"), ("alpaca", "AAPL", "aapl", "share"), ("twelvedata", "SPX", "sp500", "index"),
     ("lse", "us_stocks:AAPL", "aapl", "share"), ("topstep", "CON.F.US.ENQ.H27", "nasdaq", "future"), ("tradovate", "MNQH7", "nasdaq", "future"), ("rithmic", "GCG7:COMEX", "gold", "future"),
     ("databento", "NQ.v.0", "nasdaq", "future"), ("ib", "FUT:NQ@CME", "nasdaq", "future"), ("oanda", "NAS100_USD", "nasdaq", "cfd"), ("ig", "IX.D.NASDAQ.IFE.IP", "nasdaq", "cfd"),
     ("metatrader", "US100.cash", "nasdaq", "cfd"), ("demo", "DEMO", "demo", "synthetic")])

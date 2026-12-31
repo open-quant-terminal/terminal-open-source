@@ -5,7 +5,7 @@ import { dayOf } from './clock'
 import { dates } from './Curve'
 import { ink } from './design'
 import { useCanvas } from './fx'
-import { Empty, tone } from './Kit'
+import { type Costs, Empty, tone } from './Kit'
 import { tr } from './lang'
 import { nice } from './Plots'
 
@@ -41,7 +41,7 @@ export function Costed({ r }: { r: Full }) {
   if (!raw || !bill || !costs) return <Empty>Relance le backtest pour voir la courbe sans frais.</Empty>
   const m = r.metrics, q = raw.metrics, n = r.trades_total, right = !!inside && inside.x > L + W() / 2
   const rows: [string, string, string, (number | null)?][] = [['Résultat', cash(q.net_profit, r.cur), cash(m.net_profit, r.cur), m.net_profit], ['Rendement', pct(q.total_return), pct(m.total_return), m.total_return], ['Sharpe', num(q.sharpe), num(m.sharpe)], ['Facteur de profit', num(q.profit_factor), num(m.profit_factor)], ['Drawdown max', pct(q.max_drawdown), pct(m.max_drawdown)], ['Gagnants', pct(q.win_rate), pct(m.win_rate)]]
-  const parts: [string, string, number][] = [['Spread', `${num(costs.spread_bps)} ${tr('pb')}`, bill.spread], ['Glissement', `${num(costs.slippage_bps)} ${tr('pb')}`, bill.slippage], ['Commission', `${num(costs.commission_bps)} ${tr('pb')}`, bill.commission], ['Nuits', `${num(costs.financing)}% ${tr('par an')}`, bill.financing]]
+  const parts: [string, string, number][] = [['Spread', `${num(costs.spread_bps)} ${tr('pb')}`, bill.spread], ['Glissement', `${num(costs.slippage_bps)} ${tr('pb')}`, bill.slippage], ['Commission', `${num(costs.commission_bps)} ${tr('pb')}`, bill.commission], ['Nuits (swap)', nights(costs), bill.financing]]
   const gain = q.net_profit ?? 0, net = m.net_profit ?? 0
   const verdict = !n ? '' : r.fees === 0 ? 'Aucun frais compté, trop beau' : gain <= 0 ? 'Perdante même sans frais' : net <= 0 ? 'Les frais mangent tout le gain' : `${tr('Les frais prennent')} ${pct((gain - net) / gain, 0)} ${tr('du gain brut.')}`
   return <div className="cv"><div className="cv-bar"><span className="cv-key hold"><i />Brut, sans frais</span><span className="cv-key"><i />Net, après frais</span><span className="grow" /></div>
@@ -51,4 +51,12 @@ export function Costed({ r }: { r: Full }) {
         <table><thead><tr><th /><th className="n">Brut</th><th className="n">Net</th></tr></thead><tbody>{rows.map(([k, x, y, v], j) => <tr key={k} className={j > 3 ? 'extra' : ''}><td>{k}</td><td className="n">{x}</td><td className={'n ' + tone(v)}>{y}</td></tr>)}</tbody></table>
         <table><thead><tr><th>Frais payés</th><th className="n">Tarif</th><th className="n">Total</th></tr></thead><tbody>{parts.map(([k, x, v]) => <tr key={k}><td>{k}</td><td className="n">{x}</td><td className="n">{cash(v, r.cur)}</td></tr>)}<tr className="sum"><td>Total</td><td className="n">{n ? `${cash(r.fees / n, r.cur, 2)} ${tr('par trade')}` : ''}</td><td className="n">{cash(r.fees, r.cur)}</td></tr></tbody></table>
         <small title={tr('Sans frais, le capital grossit plus vite et les positions aussi.')}>L'écart entre les deux courbes dépasse souvent ce total, car l'argent payé ne travaille plus.</small></aside></div></div>
+}
+
+/** What a night costs, in a year, when buyers and sellers do not pay the same. */
+function nights({ financing: f, carry = '' }: Costs) {
+  const [kind, more] = carry.split(':'), plus = f + Number(more), year = tr('par an')
+  if (kind === 'borrow') return f ? `${f} / ${plus}% ${year}` : `${tr('vente')} ${plus}% ${year}`
+  if (kind === 'hold') return `${plus} / ${f}% ${year}`
+  return `${num(f)}%${more ? ` ${tr('+ taux')}` : ''} ${year}`
 }

@@ -8,9 +8,9 @@ import { lang, locale, tr } from '../lang'
 import { Plot, nice, type Row } from '../Plots'
 
 export type Event = { time: string; title: string; source: string; high: boolean; all_day?: boolean }
-export type Calendar = { events: Event[]; sources: Record<string, { at: number | null; error?: string | null }>; fred: boolean }
+export type Calendar = { events: Event[]; sources: Record<string, { at: number | null; error?: string | null }>; fred: boolean; say?: string | null }
 export type Line = { t: string[]; v: number[] }
-export type Key = { id: string; unit: string; digits: number; group: string; source: string; published: string | null; every: string; value: number; date: string; change: number | null; month: number | null; year: number | null; rank: number | null; score: number | null; since: string; line: number[] }
+export type Key = { id: string; unit: string; digits: number; group: string; source: string; published: string | null; every: string; value: number; date: string; late?: boolean; change: number | null; month: number | null; year: number | null; rank: number | null; score: number | null; since: string; line: number[] }
 export type Part = { at: number | null; error: string | null; ok: boolean; date?: string; published?: string | null; keys?: Key[] } & Record<string, any>
 
 export const when = (e: Event) => new Date(e.time).toLocaleString(locale, e.all_day ? { weekday: 'short', day: 'numeric', month: 'short', timeZone: 'America/New_York' } : { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', timeZone: lookNow().zone })

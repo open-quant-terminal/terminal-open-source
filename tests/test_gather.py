@@ -55,7 +55,7 @@ def test_stopped_stays_stopped(home, monkeypatch):
     with pytest.raises(api.Stopped):
         library.gather(tell)
     assert library.gathering() == "stopped"
-    (home / "library.json").write_text("broken", "utf-8")
+    (home / "gather.json").write_text("broken", "utf-8")
     assert library.gathering() is None
 
 

@@ -6,17 +6,19 @@ Conventions, all on the pessimistic side:
 - when stop and target are both inside one bar, the stop is assumed to be hit first;
 - a gap through the stop fills at the open, not at the stop; a gap through the target fills at the target;
 - spread, slippage and commission are paid on every fill, including the last one;
-- a position kept overnight pays its financing at each change of day (UTC), weekends included, on its value at the last close;
+- a position kept overnight pays its nights on its value at the last close, at the rate of its side (see nights.py): it can also receive;
 - after a stop or a target, the same side is traded again only on a new signal (target 2 or -2), never because the old one still holds;
-- a position that empties the account inside a bar is closed there.
+- a position that empties the account inside a bar is closed at the price that empties it, exit costs included, or at the open if it gapped past.
 """
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 
 import numpy as np
 import pandas as pd
 from numba import njit
+
+from . import nights as overnight
 
 REASONS = ("signal", "stop", "target", "end")
 
@@ -27,16 +29,20 @@ class Costs:
     slippage_bps: float = 1.0
     commission_bps: float = 1.0
     financing: float = 0.0  # percent per year of the position's value, paid for each night by both sides
+    carry: str = ""         # the market rate on top of it, not the same for a buyer and a seller: see nights.py
 
     def fill(self) -> float:
         return (self.spread_bps / 2 + self.slippage_bps) / 1e4
 
     def free(self) -> bool:
-        return self.fill() + self.commission_bps + self.financing == 0
+        return self.fill() + self.commission_bps + self.financing == 0 and not self.carry
+
+    def nights(self) -> bool:
+        return bool(self.financing or self.carry)
 
     def times(self, fills: float, rest: float) -> Costs:
-        """Dearer or cheaper: spread and slippage on one side, commission and nights on the other."""
-        return Costs(self.spread_bps * fills, self.slippage_bps * fills, self.commission_bps * rest, self.financing * rest)
+        """Dearer or cheaper: spread and slippage on one side, commission and the broker's margin on nights on the other. Market rates stay what they are."""
+        return Costs(self.spread_bps * fills, self.slippage_bps * fills, self.commission_bps * rest, self.financing * rest, self.carry)
 
 
 @dataclass(frozen=True)
@@ -70,8 +76,8 @@ def _run(o, h, low, c, target, sl, tp, cash, risk, alloc, max_lev, short_ok, fil
     blocked = 0
     equity[0] = worst[0] = best[0] = cash
     for i in range(1, n):
-        if pos != 0 and nights[i] > 0:  # nights: share of the position's value paid between the last bar and this one
-            due = c[i - 1] * size * nights[i]
+        if pos != 0:  # nights: share of the position's value paid between the last bar and this one, by a buyer then by a seller
+            due = c[i - 1] * size * nights[0 if pos > 0 else 1, i]
             cash -= due
             fee_in += due
         want = target[i - 1]
@@ -122,8 +128,11 @@ def _run(o, h, low, c, target, sl, tp, cash, risk, alloc, max_lev, short_ok, fil
                 hard = raw
             dip = cash + (hard - entry) * pos * size
             if dip <= 0 and why != 1:  # the account is empty before the close: closed there
-                why, raw = 1, hard
-            if why != 1:
+                why = 4
+                raw = (entry * pos - cash / size) / (pos - comm) / (1 - pos * fill)
+                raw = min(raw, o[i]) if pos > 0 else max(raw, o[i])
+                dip = cash + (raw - entry) * pos * size
+            if why != 1 and why != 4:
                 lift = cash + ((raw if why == 2 else h[i] if pos > 0 else low[i]) - entry) * pos * size
             if why < 0 and i == n - 1:
                 why = 3
@@ -133,6 +142,8 @@ def _run(o, h, low, c, target, sl, tp, cash, risk, alloc, max_lev, short_ok, fil
                 fee = px * size * comm
                 pnl = (px - entry) * pos * size - fee
                 cash += pnl
+                if why == 4:
+                    why, cash = 1, min(cash, 0.0)
                 _record(trades, k, entry_i, i, pos, entry, px, size, pnl - fee_in, why)
                 k += 1
                 blocked = pos  # wait for a new signal before entering the same way again
@@ -165,19 +176,13 @@ class Result:
                 for t in (self.trades[-last:] if last else self.trades)]
 
 
-def nights_of(ts: pd.Series, financing: float) -> np.ndarray:
-    """Share of a position's value paid when each bar opens: one night for each change of day since the bar before."""
-    day = ts.dt.as_unit("s").astype("int64").to_numpy() // 86400
-    return np.diff(day, prepend=day[:1]) * (financing / 100 / 365)
-
-
 def paid(trades: np.ndarray, costs: Costs) -> dict[str, np.ndarray]:
-    """What each trade paid, by kind of cost, in money."""
+    """What each trade paid, by kind of cost, in money. Nights can be negative: the trade received more than it paid."""
     moved = (trades[:, 3] + trades[:, 4]) * trades[:, 5]
     fee = moved * costs.commission_bps / 1e4
     held = (trades[:, 4] - trades[:, 3]) * trades[:, 2] * trades[:, 5] - fee - trades[:, 6]  # what is missing from the result
     return {"spread": moved * costs.spread_bps / 2e4, "slippage": moved * costs.slippage_bps / 1e4, "commission": fee,
-            "financing": np.maximum(held, 0) if costs.financing else np.zeros(len(trades))}
+            "financing": held if costs.nights() else np.zeros(len(trades))}
 
 
 def backtest(df: pd.DataFrame, target: np.ndarray, sl: np.ndarray | None = None, tp: np.ndarray | None = None,
@@ -187,7 +192,7 @@ def backtest(df: pd.DataFrame, target: np.ndarray, sl: np.ndarray | None = None,
         raise ValueError("at least 3 bars are needed")
     if len(target) != n:
         raise ValueError("signal and data have different lengths")
-    if min(asdict(costs).values()) < 0:
+    if min(costs.spread_bps, costs.slippage_bps, costs.commission_bps, costs.financing) < 0:
         raise ValueError("costs cannot be negative")
     zeros = np.zeros(n)
     o, h, low, c = (df[k].to_numpy("float64") for k in ("open", "high", "low", "close"))
@@ -195,6 +200,6 @@ def backtest(df: pd.DataFrame, target: np.ndarray, sl: np.ndarray | None = None,
         o, h, low, c, np.asarray(target, "int64"), zeros if sl is None else np.asarray(sl, "float64"),
         zeros if tp is None else np.asarray(tp, "float64"), float(account.cash), float(account.risk),
         float(account.allocation), float(account.max_leverage), account.allow_short, costs.fill(), costs.commission_bps / 1e4,
-        nights_of(df["timestamp"], costs.financing) if costs.financing else zeros)
+        overnight.shares(df["timestamp"], costs.financing, costs.carry))
     from .metrics import compute
     return Result(df["timestamp"], equity, worst, position, trades, compute(df["timestamp"], equity, position, trades), best)

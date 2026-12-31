@@ -4,7 +4,7 @@ import { cash, day, num, pct, type Indicator, type Spec, type Test } from './api
 import { newKey, type Ctx } from './App'
 import { COLORS, PriceChart, type Layer } from './Chart'
 import { ink } from './design'
-import { LockNote, Desk, Empty, Rules, Strip, Tile, asset, tone } from './Kit'
+import { LockNote, Desk, Empty, Rules, Strip, Tile, asset, behind, tone } from './Kit'
 import { find } from './find'
 import { tr } from './lang'
 import { Bars, Lines, date } from './Plots'
@@ -29,7 +29,7 @@ export function ChartView({ layers, setLayers, ...c }: Ctx & { layers: Layer[]; 
 export function AssetHead({ c, children }: { c: Ctx; children?: React.ReactNode }) {
   const b = c.bars!, a = asset(b.name), last = c.tick?.close ?? b.close.at(-1)!, prior = c.tick ? b.close.at(-1)! : b.close.at(-2)!, d = last > 10 ? 2 : 5, move = prior ? last / prior - 1 : 0
   return <div className="asset"><h2>{a.label}</h2><span>{[a.label !== a.name && a.name, a.tf, a.from].filter(Boolean).join('  ')}</span><b>{num(last, d)}</b><em className={move >= 0 ? 'up' : 'down'}>{move >= 0 ? '+' : ''}{pct(move, 2)}</em>
-    {c.feed ? <small title={c.feed.error}><i className={'lamp ' + (c.feed.error ? 'bad' : 'live')} />{c.feed.error ? 'flux interrompu' : `${tr('en direct')}, ${c.feed.ms} ms`}</small> : <small>{`${tr('prix enregistrés jusqu\'au')} ${b.quality.end.slice(0, 10)}`}</small>}{children}</div>
+    {c.feed ? <small title={c.feed.error}><i className={'lamp ' + (c.feed.error ? 'bad' : c.feed.late ? 'late' : 'live')} />{c.feed.error ? 'flux interrompu' : c.feed.late ? behind(c.feed.late) : `${tr('en direct')}, ${c.feed.ms} ms`}</small> : <small>{`${tr('prix enregistrés jusqu\'au')} ${b.quality.end.slice(0, 10)}`}</small>}{children}</div>
 }
 
 function Indicators({ volume, catalog, layers, setLayers, open }: { volume: boolean; open: (name: string) => void; catalog: Indicator[]; layers: Layer[]; setLayers: Set }) {

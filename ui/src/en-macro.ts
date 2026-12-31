@@ -242,6 +242,7 @@ export const MACRO: Record<string, string> = {
   "PCE sous-jacent": "Core PCE",
   "PIB, rythme annuel": "GDP, annual pace",
   "S&P 500, un mois": "S&P 500, one month",
+  "Régime : …": "Regime …",
   "Régime économique": "Economic regime",
   "Fed de Chicago et BLS": "Chicago Fed and BLS",
   "À droite, l'activité dépasse sa tendance. En haut, l'inflation accélère. Le point foncé est le dernier mois connu, la trace montre un an.": "To the right, activity is above its trend. At the top, inflation is speeding up. The dark dot is the last known month, the trail shows a year.",

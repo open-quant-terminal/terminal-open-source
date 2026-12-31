@@ -4,7 +4,7 @@ import pytest
 
 from openterminal import prop
 from openterminal.connectors import demo
-from openterminal.engine import Result, backtest
+from openterminal.engine import Account, Costs, Result, backtest
 from openterminal.indicators import Cache
 from openterminal.prop import Days, Rules, daily, play, rates
 from openterminal.strategy import generate, library, run
@@ -162,7 +162,6 @@ def test_days_keep_the_fall_from_the_peak_of_the_day():
 def test_best_point_of_a_bar():
     df = pd.DataFrame({"timestamp": pd.date_range("2024-01-01", periods=5, freq="1h", tz="UTC"), "open": [10, 10, 10, 11, 11.0], "high": [10, 12, 11, 12, 11.0], "low": [10, 9, 10, 10, 11.0],
                        "close": [10, 10, 11, 11, 11.0], "volume": 1.0})
-    from openterminal.engine import Account, Costs
     r = backtest(df, np.array([1, 1, 0, 0, 0]), costs=Costs(0, 0, 0), account=Account(1000, allocation=1))
     assert r.best.tolist() == [1000, 1200, 1100, 1100, 1100]
     assert (r.best >= r.equity).all() and (r.worst <= r.equity).all()
@@ -202,8 +201,31 @@ def test_search_judges_on_unseen_days(bars):
         prop.search(generate(3, 1), Cache(bars.head(1500)))
 
 
+def sized(spec, cache, costs=Costs(), account=Account()):
+    return {float(s): run(spec, cache, costs, prop.resized(account, s)) for s in prop.SCALES}
+
+
+def test_a_larger_size_is_a_real_backtest():
+    """The leverage cap holds at every size, and a strategy without a stop grows too."""
+    cache, cap = Cache(demo("PROP", "1h", 4000)), Account(max_leverage=2)
+    for spec in ({**library()[300], "sl_atr": 1}, {k: v for k, v in library()[300].items() if k not in ("sl_atr", "tp_atr")}):
+        runs = sized(spec, cache, account=cap)
+        for r in runs.values():
+            value = r.trades[:, 3] * r.trades[:, 5] / np.array([r.equity[max(int(t[0]) - 1, 0)] for t in r.trades])
+            assert value.max() <= 2 * 1.02
+        assert np.median(runs[2.0].trades[:20, 5]) > np.median(runs[0.25].trades[:20, 5])
+        for x in prop.sizes(runs, prop.Rules(), 300):
+            assert x["pass"] == prop.challenge(runs[x["scale"]], prop.Rules(), 300)["pass"]
+
+
+def test_only_days_with_an_entry_are_trading_days(cache):
+    r = run(library()[300], cache)
+    ts = r.timestamps.dt.floor("D")
+    assert prop.daily(r)[0].traded.sum() == ts.iloc[r.trades[:, 0].astype(int)].nunique()
+
+
 def test_compare_every_account(cache):
-    rows = prop.compare(run(library()[300], cache), 40)
+    rows = prop.compare(sized(library()[300], cache), 40)
     assert len(rows) == sum(prop.rules_of(a) is not None for a in prop.catalogue()["accounts"])
     assert all(0 <= x["pass"] <= 1 and 0 <= x["paid"] <= 1 for x in rows)
 
@@ -218,20 +240,19 @@ def test_generator_and_simulator_agree(bars):
     """The rate of a generated row is the one the simulator gives for the same strategy, market, rules and risk."""
     from dataclasses import replace
 
-    from openterminal.engine import Account, Costs
     cache, account, costs = Cache(demo("PROP", "1h", 6000)), Account(cash=50_000, risk=0.007, max_leverage=3), Costs(3, 2, 1)
     rules = prop.rules_of(next(a for a in prop.catalogue()["accounts"] if a["id"] == "ftmo_2step_100k"))
     found = prop.search(generate(60, 1), cache, rules, costs, account)["rows"]
     for x in found[:15]:
-        r = run(x["spec"], cache, costs, replace(account, risk=x["risk"]))
+        r = run(x["spec"], cache, costs, replace(account, risk=x["risk"], allocation=x["allocation"]))
         seen, unseen = prop.challenge(r, rules, part="past"), prop.challenge(r, rules, part="unseen")
         assert (x["past"], x["unseen"], x["paid"], x["expected"]) == (seen["pass"], unseen["pass"], unseen["paid"], unseen["expected"])
-        assert next(s for s in prop.sizes(r, rules, part="unseen") if s["scale"] == 1)["pass"] == x["unseen"]
+        assert prop.sizes({1.0: r}, rules, part="unseen")[0]["pass"] == x["unseen"]
         assert x["trades"] == len(r.trades)
 
 
 def test_comparison_and_simulator_agree(cache):
-    r = run(library()[300], cache)
+    r = sized(library()[300], cache)
     row = next(x for x in prop.compare(r) if x["id"] == "ftmo_2step_100k")
     rules = prop.rules_of(next(a for a in prop.catalogue()["accounts"] if a["id"] == row["id"]))
     assert next(s for s in prop.sizes(r, rules) if s["scale"] == row["scale"])["pass"] == row["pass"]

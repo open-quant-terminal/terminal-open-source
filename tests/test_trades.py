@@ -2,6 +2,7 @@ import numpy as np
 import pytest
 
 from openterminal import report, trades
+from openterminal.connectors import demo
 from openterminal.engine import Account, Costs
 from openterminal.indicators import Cache
 from openterminal.strategy import library, run
@@ -40,13 +41,39 @@ def test_other_exits_are_what_the_engine_gives(bars, some):
 def test_exits_by_hand():
     o, h, low, inf = np.array([100., 100, 101, 104]), np.array([100., 102, 105, 104]), np.array([100., 99, 100.5, 103]), np.inf
     t = np.array([[1., 3, 1, 100, 104, 1, 4, 0]])
-    out, won = trades._exits(o, h, low, t, np.array([2.]), np.array([2.]), 0., 0., np.array([.25, .5, .75, inf]), np.array([.5, 1., 2., inf]))
+    out, won = trades._exits(o, h, low, t, np.array([2.]), np.array([2.]), 0., 0., np.zeros((2, 4)), np.array([.25, .5, .75, inf]), np.array([.5, 1., 2., inf]))
     assert out[0].tolist() == [-.25] * 4        # 99 is under 99.5
     assert out[1].tolist() == [-.5] * 4         # 99 touches it exactly: the stop is counted first
     assert out[2].tolist() == [.5, 1, 2, 2] and out[3].tolist() == [.5, 1, 2, 2]
     assert won[:2].sum() == 0 and won[2:].all()
     short = np.array([[1., 3, -1, 100, 104, 1, -4, 1]])  # the stop hit inside the last bar does not worsen a tighter one
-    assert trades._exits(o, h, low, short, np.array([2.]), np.array([-2.]), 0., 0., np.array([.75]), np.array([inf]))[0][0, 0] == -.75
+    assert trades._exits(o, h, low, short, np.array([2.]), np.array([-2.]), 0., 0., np.zeros((2, 4)), np.array([.75]), np.array([inf]))[0][0, 0] == -.75
+
+    due = np.array([[0., 1, 2, 3], [0., 0, 0, 0]])  # one paid each night by a buyer, half an R
+    assert trades._exits(o, h, low, t, np.array([2.]), np.array([2.]), 0., 0., due, np.array([inf]), np.array([2.]))[0][0, 0] == 1.5
+
+
+def test_a_tighter_stop_is_what_the_engine_would_have_done():
+    """Trades closed within a bar or two, where a table reading only the extremes of a bar would invent gains."""
+    cache, spec = Cache(demo("LUCK", "1h", 20_000)), {**library()[0], "sl_atr": .5, "tp_atr": .5}
+    x = trades.review(spec, cache, FREE)["exits"]
+    for k in (.25, .5, .75):
+        real = report.full({**spec, "sl_atr": .5 * k}, cache, FREE)["all"]["average_r"] * k
+        assert x["r"][x["stops"].index(k)][-1] == pytest.approx(real, abs=.002)
+
+
+def test_the_worst_point_of_a_winner_counts_its_last_bar():
+    from openterminal.introspect import last_bar
+    assert last_bar(110., 90., 105., 1, 2) == (105, 90) and last_bar(110., 90., 95., -1, 2) == (110, 95)
+    assert last_bar(110., 90., 95., 1, 1) == (95, 95) and last_bar(110., 90., 100., 1, 0) == (100, 100) and last_bar(110., 90., 100., 1, 3) == (110, 90)
+
+
+def test_nights_weigh_on_tighter_exits_too():
+    bars = demo("NIGHTS", "4h", 3000)
+    spec = {**library()[0], "sl_atr": 6, "tp_atr": 20}
+    free, dear = (trades.review(spec, Cache(bars), Costs(0, 0, 0, f)) for f in (0, 90))
+    a, b = np.array(free["exits"]["r"]), np.array(dear["exits"]["r"])
+    assert (b < a).all() and (a - b)[0, 0] < (a - b)[-1, -1]  # the shorter the trade, the fewer nights
 
 
 def test_the_clock_counts_every_trade(bars, some):

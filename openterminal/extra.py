@@ -182,7 +182,7 @@ def _minutes(df):
 
 def _session_bars(df, start, end):
     """Bars inside the session, and the day it belongs to."""
-    m, day = _minutes(df) / 60, period(df, "day")
+    m, day = _minutes(df) / 60, df["timestamp"].dt.floor("D")  # the date itself: Sunday evening is its own session
     inside = (m >= start) & (m < end) if start <= end else (m >= start) | (m < end)
     if start > end:  # over midnight: belongs to the day it started
         day = day - pd.to_timedelta((m < end).astype(int), unit="D")
@@ -200,7 +200,7 @@ def session(df, start=7, end=16):
 def opening_range(df, start=13.5, minutes=30):
     """Known only once the range is over. Empty before that, every day."""
     step = df["timestamp"].diff().median().total_seconds() / 60
-    m, day = _minutes(df), period(df, "day")
+    m, day = _minutes(df), df["timestamp"].dt.floor("D")
     inside = (m >= start * 60) & (m < start * 60 + max(minutes, step))
     known = m + step >= start * 60 + max(minutes, step)
     hi = df["high"].where(inside).groupby(day).cummax().groupby(day).ffill().where(known)
@@ -468,7 +468,7 @@ def random_walk(df, n=14):
 
 def ttm_trend(df, n=6):
     mid = roll((df["high"] + df["low"]) / 2, n)
-    return np.where(np.isnan(mid), 0.0, np.where(apart(col(df, "close"), S(mid).shift().to_numpy()) > 0, 1.0, -1.0)),
+    return np.nan_to_num(np.sign(apart(col(df, "close"), S(mid).shift().to_numpy()))),
 
 
 def anchored_mom(df, n=7):
@@ -753,7 +753,7 @@ def streak(df):
 
 def narrow(df, n=7):
     r = df["high"] - df["low"]
-    return (r <= r.rolling(int(n)).min()).astype(float).to_numpy(),
+    return (r <= r.rolling(int(n)).min() + 1e-9 * df["close"].abs()).astype(float).to_numpy(),  # 0.3 and 0.3 are the same size, whatever their last digit
 
 
 def inside(df):

@@ -108,7 +108,8 @@ def header(spec, target, minutes, market, costs, account, fr, keys, extra, day) 
     out += [f"{t('Stop', 'Stop')} : {float(spec.get('sl_atr', 0)):g} ATR, {t('objectif', 'target')} : {float(spec.get('tp_atr', 0)):g} ATR, ATR {int(spec.get('atr', 14))}. 0 = {t('aucun', 'none')}",
             f"{t('Risque', 'Risk')} : {100 * account.risk:g} %, {t('levier maximal', 'maximum leverage')} : {account.max_leverage:g}",
             f"{t('Coûts du backtest', 'Costs of the backtest')} : spread {costs.spread_bps:g} bps, {t('glissement', 'slippage')} {costs.slippage_bps:g} bps, "
-            f"commission {costs.commission_bps:g} bps, {t('nuits', 'nights')} {costs.financing:g} % {t('par an', 'per year')}", ""]
+            f"commission {costs.commission_bps:g} bps, {t('nuits', 'nights')} {costs.financing:g} % {t('par an', 'per year')}"
+            f"{t(' plus le taux du marché', ' plus the market rate') if costs.carry else ''}", ""]
     return out + [NOTES["promise"][not fr], *(NOTES[k][not fr] for k in keys), *extra]
 
 
@@ -125,7 +126,7 @@ def export(spec: dict, target: str, minutes: int, market: str = "", costs: Costs
                 raise ValueError("Une condition contient un nombre infini ou absent. Corrige la valeur.")
     fr, t = lang != "en", TARGETS[target]
     try:
-        keys = notes_for(target, spec, minutes) + (["nights"] if costs.financing and target != "python" else [])
+        keys = notes_for(target, spec, minutes) + (["nights"] if costs.nights() and target != "python" else [])
         args = (spec, minutes, costs, account)
         if target == "python":
             check_settings(spec)

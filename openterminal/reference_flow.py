@@ -321,7 +321,7 @@ def _gap(week):
     def fn(d, p):
         top, bottom, key, last, zone = [], [], None, None, (NAN, NAN)
         for x in rows(d):
-            t = (local(x) + timedelta(hours=6)).date()
+            t = (local(x) + timedelta(hours=7 if week else 6)).date()
             k = t.isocalendar()[:2] if week else t
             if key is not None and k != key:
                 zone = (max(x.open, last), min(x.open, last))

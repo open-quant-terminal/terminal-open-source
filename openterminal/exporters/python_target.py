@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import ast
 import functools
+import inspect
+import json
 import textwrap
 
 import numpy as np
@@ -10,6 +12,7 @@ import numpy as np
 from .. import engine
 from ..derived import BASE, READINGS, reading, scaled, twist
 from ..indicators import CATALOG, Cache
+from ..nights import needed, nightly
 from ..strategy import SIDES
 from .closure import Copier, _source
 from .core import PythonPrinter, Unsupported
@@ -118,7 +121,7 @@ def _engine() -> str:
 def render(spec: dict, minutes: int, costs, account, head: list[str], fr: bool, strict: bool = False) -> tuple[str, list[str]]:
     g, res = plan(spec, minutes, native=True)
     p, copier, notes, body = PythonPrinter(g, strict), Copier(), [], []
-    copier.names.update(dict.fromkeys(("df", "compute", "backtest", "columns", "njit", "sure", "main", "CASH", "RISK", *ENGINE)))
+    copier.names.update(dict.fromkeys(("df", "compute", "backtest", "columns", "nightly", "njit", "sure", "main", "CASH", "RISK", *ENGINE)))
     p.series |= {"bars"}
     clock = sorted(x for x in p.series & set(_CLOCK) if x in g.used())
     for b in g.blocks:
@@ -162,7 +165,9 @@ ALLOCATION = {account.allocation!r}  # {t("part du capital investie quand il n'y
 MAX_LEVERAGE = {account.max_leverage!r}
 ALLOW_SHORT = {account.allow_short!r}
 SPREAD_BPS, SLIPPAGE_BPS, COMMISSION_BPS = {costs.spread_bps!r}, {costs.slippage_bps!r}, {costs.commission_bps!r}
-FINANCING = {costs.financing!r}  # {t("% par an de la position, payé chaque nuit", "% per year of the position, paid each night")}
+FINANCING = {costs.financing!r}  # {t("% par an de la position, payé chaque nuit au broker", "% per year of the position, paid to the broker each night")}
+CARRY = {costs.carry!r}  # {t("taux du marché, différent à l'achat et à la vente", "market rate, not the same for a buyer and a seller")}
+RATES = {json.dumps(needed(costs.carry))}
 STOP_ATR, TARGET_ATR = {float(spec.get("sl_atr", 0))!r}, {float(spec.get("tp_atr", 0))!r}  # {t("0 = aucun", "0 = none")}
 
 
@@ -185,11 +190,12 @@ def columns(x):
 {_engine()}
 
 
+{inspect.getsource(nightly)}
+
 def backtest(df):
     target, stop, goal = compute(df)
     o, h, low, c = (df[k].to_numpy("float64") for k in ("open", "high", "low", "close"))
-    day = df["timestamp"].astype("int64").to_numpy() // (86400 * 10**9)
-    nights = np.diff(day, prepend=day[:1]) * (FINANCING / 100 / 365)
+    nights = nightly(df["timestamp"], FINANCING, CARRY, RATES)
     equity, _, _, _, trades = _run(o, h, low, c, target, stop, goal, float(CASH), float(RISK), float(ALLOCATION), float(MAX_LEVERAGE), ALLOW_SHORT,
                                    (SPREAD_BPS / 2 + SLIPPAGE_BPS) / 1e4, COMMISSION_BPS / 1e4, nights)
     when = df["timestamp"].reset_index(drop=True)

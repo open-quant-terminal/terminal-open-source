@@ -629,7 +629,10 @@ def alphavantage(symbol: str, tf: str, bars: int) -> pd.DataFrame:
     df = pd.DataFrame([{"timestamp": t, **{k[3:]: float(v) for k, v in r.items()}} for t, r in series.items()])
     if step:
         df["timestamp"] = pd.to_datetime(df["timestamp"]).dt.tz_localize("America/New_York", ambiguous="NaT", nonexistent="NaT").dt.tz_convert("UTC")
-    return finish(df, tf, bars, "Alpha Vantage", symbol, "us")
+    out = finish(df, tf, bars, "Alpha Vantage", symbol, "us")
+    if not step:
+        out.attrs["note"] = "Alpha Vantage donne ici les prix de l'époque : une division de l'action y ressemble à un krach. Pour un backtest en jours, prends plutôt Yahoo."
+    return out
 
 
 def databento(symbol: str, tf: str, bars: int) -> pd.DataFrame:
@@ -639,6 +642,9 @@ def databento(symbol: str, tf: str, bars: int) -> pd.DataFrame:
             "start": f"{span(tf, bars, 0.6):%Y-%m-%dT%H:%M}", "encoding": "json", "pretty_px": "true", "pretty_ts": "true"}
     auth = base64.b64encode(f"{get_key('DATABENTO_API_KEY')}:".encode()).decode()
     with client("https://hist.databento.com", headers={"Authorization": f"Basic {auth}"}) as http:
+        # Without an end, one minute only is read. The end cannot be later than what this market has in store.
+        ready = pd.Timestamp(ask(http, "GET", "/v0/metadata.get_dataset_range", "Databento", params={"dataset": data["dataset"]})["end"]).tz_convert("UTC")
+        data["end"] = f"{min(ready, pd.Timestamp.now(tz='UTC')):%Y-%m-%dT%H:%M}"
         try:
             r = http.post("/v0/timeseries.get_range", data=data, timeout=120)
         except httpx.HTTPError as e:
@@ -707,7 +713,7 @@ def _bid_ask(p: dict) -> float:
 def _cfd_prices(s: dict, path: str, tf: str, bars: int, who: str, version: dict, page: int) -> list:
     res = {"1m": "MINUTE", "5m": "MINUTE_5", "15m": "MINUTE_15", "30m": "MINUTE_30", "1h": "HOUR", "4h": "HOUR_4", "1d": "DAY"}[tf]
     rows: list = []
-    end = datetime.now(UTC)
+    end, empty = datetime.now(UTC), 0
     with client(s["base"], headers={**s["headers"], **version}) as http:
         while len(rows) < bars + 1:
             start = end - timedelta(seconds=TIMEFRAMES[tf] * page)
@@ -715,9 +721,12 @@ def _cfd_prices(s: dict, path: str, tf: str, bars: int, who: str, version: dict,
             try:
                 got = ask(http, "GET", path, who, params=q)["prices"]
             except FeedError as e:
-                if rows and "answered 4" in str(e):  # nothing older
-                    break
-                raise
+                if not rows or "answered 404" not in str(e) and "answered 400" not in str(e):
+                    raise
+                got = []
+            empty = 0 if got else empty + 1
+            if empty * TIMEFRAMES[tf] * page > 6 * 86400:  # longer than any closed weekend: nothing older
+                break
             rows = got + rows
             end = start
             if (datetime.now(UTC) - end).total_seconds() > TIMEFRAMES[tf] * bars * 3 + 6 * 86400:
@@ -768,7 +777,7 @@ def tradelocker(symbol: str, tf: str, bars: int) -> pd.DataFrame:
         raise FeedError(f"TradeLocker does not list {symbol}" + (f". Close names: {', '.join(near)}" if near else ""))
     route = next(r["id"] for r in i["routes"] if r["type"] == "INFO")
     q = {"tradableInstrumentId": i["tradableInstrumentId"], "routeId": route, "resolution": {"1h": "1H", "4h": "4H", "1d": "1D"}.get(tf, tf),
-         "from": int(span(tf, min(bars, 12000), 0.6).timestamp() * 1000), "to": int(time.time() * 1000)}
+         "from": int(max(span(tf, min(bars, 12000), 0.6).timestamp(), time.time() - 19_900 * TIMEFRAMES[tf]) * 1000), "to": int(time.time() * 1000)}
     with client(s["base"], headers=s["headers"]) as http:
         d = ask(http, "GET", "/backend-api/trade/history", "TradeLocker", params=q).get("d") or {}
     rows = d.get("barDetails") or []
@@ -828,12 +837,14 @@ def ctrader(symbol: str, tf: str, bars: int) -> pd.DataFrame:
                 raise FeedError(f"cTrader does not list {symbol}" + (f". Close names: {', '.join(near)}" if near else ""))
             rows: list = []
             end = int(time.time() * 1000)
-            for _ in range(30):
+            quiet = 0  # seconds in a row without a price
+            for _ in range(40):
                 start = end - min(days * 86400, TIMEFRAMES[tf] * 4000) * 1000
                 got = c.call(2137, ctidTraderAccountId=account, fromTimestamp=start, toTimestamp=end, period=period, symbolId=listed[symbol.upper()]).get("trendbar") or []
                 rows += got
                 end = start
-                if len(rows) > bars or not got:
+                quiet = 0 if got else quiet + min(days * 86400, TIMEFRAMES[tf] * 4000)
+                if len(rows) > bars or quiet > 7 * 86400:
                     break
         out = []
         for b in rows:  # prices are integers, in 1/100000

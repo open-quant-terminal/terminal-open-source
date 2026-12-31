@@ -20,6 +20,7 @@ from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
+from urllib.parse import urljoin
 
 import httpx
 
@@ -958,7 +959,7 @@ def _date(text: str | None) -> str | None:
     return (d if d.tzinfo else d.replace(tzinfo=UTC)).astimezone(UTC).isoformat(timespec="seconds")
 
 
-def parse_feed(raw: bytes) -> list[dict]:
+def parse_feed(raw: bytes, base: str = "") -> list[dict]:
     """Titles, dates and links of an RSS 2.0 or 1.0 file. Declarations are refused, and only web links are kept."""
     if b"<!ENTITY" in raw[:20000] or b"<!DOCTYPE" in raw[:2000]:
         raise ValueError("Fil d'actualité illisible")
@@ -973,7 +974,7 @@ def parse_feed(raw: bytes) -> list[dict]:
         f: dict[str, str] = {}
         for x in item:
             f.setdefault(x.tag.split("}")[-1], (x.text or "").strip())
-        title, link = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", f.get("title", ""))), f.get("link", "")
+        title, link = re.sub(r"\s+", " ", re.sub(r"<[^>]+>", "", f.get("title", ""))), urljoin(base, f.get("link", ""))
         if title and re.match(r"https?://", link):
             out.append({"title": title[:300], "link": link, "at": _date(f.get("pubDate") or f.get("date"))})
     return out
@@ -986,7 +987,7 @@ def news(only: str = "", limit: int = 60) -> dict:
         raise ValueError("Source d'actualité inconnue, choisis-la dans la liste")
 
     def one(name):
-        return lambda: kept(f"news:{name}", 600, lambda: {"items": parse_feed(ask(name, NEWS[name][2]).content)[:60]})
+        return lambda: kept(f"news:{name}", 600, lambda: {"items": parse_feed(ask(name, NEWS[name][2]).content, NEWS[name][2])[:60]})
     good, bad = each({n: one(n) for n in names})
     items = [{"source": n, "label": NEWS[n][0], "zone": NEWS[n][1], **i} for n, r in good.items() for i in r["items"]]
     now = _now()

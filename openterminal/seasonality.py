@@ -10,7 +10,7 @@ How a cell is judged
   Whole weeks are flipped together (months for the table of months): what happens inside a week, and hours more nervous than others, stay as they are.
 - `p_all`: the same draws, compared with the largest value over every cell of every table on the screen. Hundreds of cells are looked at: this one counts.
 - the first 70% of the history finds, its two halves must agree, and the last 30%, never used to choose, must agree too.
-- `net`: the mean in the direction of the trade, minus the costs of one round trip.
+- `net`: the mean in the direction of the trade, minus the costs of one round trip and the nights it lasted.
 Only a cell that passes everything is `kept`.
 """
 from __future__ import annotations
@@ -23,6 +23,7 @@ import pandas as pd
 from pandas.tseries.holiday import AbstractHolidayCalendar, GoodFriday, Holiday, USLaborDay, USMartinLutherKingJr, USMemorialDay, USPresidentsDay, USThanksgivingDay, nearest_workday
 
 from .engine import Costs
+from .nights import shares
 
 CLOCKS = {"UTC": "UTC", "New York": "America/New_York", "Paris": "Europe/Paris"}
 SHARE = 0.7      # part that finds, the rest confirms
@@ -61,17 +62,20 @@ def eves(start: pd.Timestamp, end: pd.Timestamp) -> pd.DatetimeIndex:
 
 def _groups(df: pd.DataFrame, by: list) -> pd.DataFrame:
     g = df.groupby(by, sort=False)
-    return g.agg(open=("open", "first"), close=("close", "last"), ts=("ts", "first"), bars=("ts", "size"))
+    out = g.agg(open=("open", "first"), close=("close", "last"), ts=("ts", "first"), bars=("ts", "size"), buy=("buy", "sum"), sell=("sell", "sum"))
+    return out.assign(**{k: out[k] - g[k].first() for k in ("buy", "sell")})  # bought at the open: what was due before it is not paid
 
 
-def tables(df: pd.DataFrame, clock: str = "UTC") -> dict[str, pd.DataFrame]:
-    """One table per way of cutting time: columns key (the cell, None = not one of them), x (return), w (length, 1 except for sessions), when (date of the trade), week (what is flipped together)."""
+def tables(df: pd.DataFrame, clock: str = "UTC", costs: Costs = Costs()) -> dict[str, pd.DataFrame]:
+    """One table per way of cutting time: columns key (the cell, None = not one of them), x (return), w (length, 1 except for sessions), when (date of the trade), week (what is flipped together),
+    buy and sell (nights paid by each side while it lasts)."""
     if clock not in CLOCKS:
         raise ValueError("Choisis l'heure UTC, de New York ou de Paris.")
     step = df["timestamp"].diff().dt.total_seconds().median()
     whole = step >= 86400  # daily bars carry a date, not an hour: no clock to change
     utc = df["timestamp"]
     d = pd.DataFrame({"ts": utc, "open": df["open"].to_numpy(), "close": df["close"].to_numpy()})
+    d["buy"], d["sell"] = shares(utc, costs.financing, costs.carry)
     loc = (utc if whole else utc.dt.tz_convert(CLOCKS[clock])).dt.tz_localize(None)
     d["date"], d["hour"] = loc.dt.normalize(), loc.dt.hour
     weekend = not (d["date"].dt.day_of_week == 5).mean() > 0.02
@@ -87,7 +91,8 @@ def tables(df: pd.DataFrame, clock: str = "UTC") -> dict[str, pd.DataFrame]:
         when = f["ts"] if when is None else when
         naive = pd.DatetimeIndex(when).tz_localize(None) if pd.DatetimeIndex(when).tz is not None else pd.DatetimeIndex(when)
         week = naive.to_period("M" if name == "month" else "W").astype("int64").to_numpy()
-        t = pd.DataFrame({"key": key, "x": f["x"].to_numpy(float), "w": f["bars"].to_numpy(float) if name == "session" else 1.0, "when": naive, "week": week}).dropna(subset=["x"])
+        t = pd.DataFrame({"key": key, "x": f["x"].to_numpy(float), "w": f["bars"].to_numpy(float) if name == "session" else 1.0, "when": naive, "week": week,
+                          "buy": f["buy"].to_numpy(float), "sell": f["sell"].to_numpy(float)}).dropna(subset=["x"])
         if len(t):
             out[name] = t.reset_index(drop=True)
     if step <= 14400:
@@ -102,7 +107,7 @@ def tables(df: pd.DataFrame, clock: str = "UTC") -> dict[str, pd.DataFrame]:
         s = _groups(d.assign(of=of, date=(ny + pd.Timedelta(hours=6)).dt.normalize()), ["date", "of"]).reset_index()
         s["x"] = s["close"] / s["open"] - 1
         table("session", s, s["of"].astype(int))
-    days = d.groupby("day").agg(close=("close", "last"), ts=("ts", "first"))
+    days = d.groupby("day").agg(close=("close", "last"), ts=("ts", "first"), buy=("buy", "sum"), sell=("sell", "sum"))
     days["x"] = days["close"].pct_change()
     i = days.index
     table("weekday", days, i.day_of_week, i)
@@ -123,7 +128,7 @@ def tables(df: pd.DataFrame, clock: str = "UTC") -> dict[str, pd.DataFrame]:
     if len(i) > 250:
         table("holiday", days, i.isin(eves(i[0], i[-1])).astype(float), i)
     month = days["close"].groupby(ym).last()
-    f = pd.DataFrame({"x": month.pct_change()})
+    f = pd.DataFrame({"x": month.pct_change(), "buy": days["buy"].groupby(ym).sum(), "sell": days["sell"].groupby(ym).sum()})
     if i[-1].to_period("M") == nxt[-1].to_period("M"):
         f.iloc[-1] = np.nan  # the current month is not over
     table("month", f, f.index.month, f.index.to_timestamp())
@@ -201,14 +206,14 @@ def study(df: pd.DataFrame, clock: str = "UTC", costs: Costs = Costs(), draws: i
     seal = df["timestamp"].iloc[k] if k < len(df) else end + pd.Timedelta(days=1)
     if not reveal:
         df = df.iloc[:k].reset_index(drop=True)
-    tabs = tables(df, clock)
+    tabs = tables(df, clock, costs)
     days = len(tabs.get("weekday", ()))
     if days < 60:
         raise ValueError(NEEDS)
     first, last = df["timestamp"].iloc[0], df["timestamp"].iloc[-1]
     cut, half = seal.tz_localize(None), (first + (min(seal, end) - first) / 2).tz_localize(None)
     # The past is cut out of the prices first: a day or a session open at the cut never carries what came after it.
-    past = tables(df.iloc[:k].reset_index(drop=True), clock) if k < len(df) else tabs
+    past = tables(df.iloc[:k].reset_index(drop=True), clock, costs) if k < len(df) else tabs
     ps, cells = judge({k: t for k, t in past.items() if len(t) > 1}, draws, seed)
     fee = 2 * (costs.fill() + costs.commission_bps / 1e4)
     out, kept = {}, []
@@ -231,12 +236,15 @@ def study(df: pd.DataFrame, clock: str = "UTC", costs: Costs = Costs(), draws: i
             new = x[on & parts["unseen"]]
             m, e = float(v.mean()), _error(t, v, on & seen)
             way = 1 if m >= 0 else -1
+            held = t["buy" if way > 0 else "sell"].to_numpy()
+            nights, later = float(held[on & seen].mean()), held[on & parts["unseen"]]
             p, p_all = ps.get((name, c), (None, None))
             r = {"key": int(c), "n": len(v), "mean": m, "median": float(np.median(v)), "hit": float((v > 0).mean()), "low": m - 1.96 * e, "high": m + 1.96 * e, "excess": gap["past"] or 0.0,
                  "rest": name in ("turn", "holiday") and c == 0,
-                 "side": way, "net": float(way * m - fee), "p": p, "p_all": p_all, "stable": bool(gap["a"] and gap["b"] and gap["a"] * gap["b"] > 0), "excess_past": gap["past"] or 0.0,
+                 "side": way, "net": float(way * m - fee - nights), "nights": nights,
+                 "p": p, "p_all": p_all, "stable": bool(gap["a"] and gap["b"] and gap["a"] * gap["b"] > 0), "excess_past": gap["past"] or 0.0,
                  "halves": [gap["a"] or 0.0, gap["b"] or 0.0], "n_unseen": len(new),
-                 "unseen_net": float(way * new.mean() - fee) if len(new) else None,
+                 "unseen_net": float(way * new.mean() - fee - later.mean()) if len(new) else None,
                  "unseen_mean": float(new.mean()) if len(new) else None, "unseen_excess": gap["unseen"]}
             r["verdict"] = _verdict(r, reveal)
             if r["verdict"] in ("kept", "past"):

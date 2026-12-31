@@ -25,9 +25,9 @@ import numpy as np
 import pandas as pd
 
 from . import connectors, data, macro, paper, prop
-from .engine import Result, backtest
+from .engine import Result
 from .indicators import Cache
-from .strategy import _all, signals, validate
+from .strategy import _all, validate
 
 CHANNELS = {"telegram": ("Telegram", ("TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID")), "discord": ("Discord", ("DISCORD_WEBHOOK_URL",))}
 connectors.EXTRA_KEYS = tuple(dict.fromkeys((*connectors.EXTRA_KEYS, *(k for _, names in CHANNELS.values() for k in names))))  # same file, same rights as the other keys
@@ -289,19 +289,14 @@ def _update(name: str, src: dict, now: datetime) -> None:
     wait = min(max(base, wait * 2), max(base, 900.0))
     _next[name] = (time.monotonic() + wait, wait)
     new = con.fetch(src["symbol"], src["tf"], int(min(behind + 5, 5000)))
-    new = new[new["timestamp"] > last]
-    if len(new):
-        data.save(name, data.normalize(pd.concat([data.load(name), new], ignore_index=True)))
+    if len(new) and new["timestamp"].iloc[-1] > last:
+        data.save(name, data.follow(data.load(name), new))
         _next[name] = (time.monotonic() + base, base)
 
 
 def _account(session: dict, bars: pd.DataFrame) -> tuple[Result, int]:
     """The account of the paper session, bar by bar, with its best and worst points."""
-    first = int((bars["timestamp"] >= pd.Timestamp(session["start"])).to_numpy().argmax())
-    target, sl, tp = signals(session["spec"], Cache(bars))
-    target = target.copy()
-    target[:first] = 0
-    return backtest(bars, target, sl, tp, *paper._money(session)), first
+    return paper.account(session, bars)[:2]
 
 
 def used(res: Result, first: int, rules: prop.Rules) -> tuple[np.ndarray, np.ndarray, np.ndarray]:

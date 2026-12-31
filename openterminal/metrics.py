@@ -18,8 +18,14 @@ def bar_returns(equity: np.ndarray) -> np.ndarray:
     return np.where(prev > 0, equity[1:] / np.where(prev > 0, prev, 1) - 1, 0.0)
 
 
+def fair_returns(equity: np.ndarray) -> np.ndarray:
+    """The returns a strategy is judged on. An account that was emptied is measured in money, on what it started with:
+    in percent, its gains before the fall could outweigh a loss of everything and give it a good Sharpe."""
+    return bar_returns(equity) if len(equity) < 2 or equity.min() > 0 or equity[0] <= 0 else np.diff(equity) / equity[0]
+
+
 def compute(ts: pd.Series, equity: np.ndarray, position: np.ndarray, trades: np.ndarray) -> dict[str, float]:
-    r = bar_returns(equity)
+    r = fair_returns(equity)
     bpy = bars_per_year(ts)
     std = r.std(ddof=1) if len(r) > 1 else 0.0
     down = np.sqrt(np.mean(np.minimum(r, 0) ** 2)) if len(r) else 0.0
@@ -32,6 +38,9 @@ def compute(ts: pd.Series, equity: np.ndarray, position: np.ndarray, trades: np.
     pnl = trades[:, 6] if len(trades) else np.array([])
     win, loss = pnl[pnl > 0], pnl[pnl < 0]
     worst = float(dd.min())
+    held = np.asarray(position != 0)
+    if len(trades):  # a trade closed inside a bar was in the market during that bar
+        held[trades[trades[:, 7] != 0, 1].astype(int)] = True
     return {
         "net_profit": float(equity[-1] - equity[0]), "total_return": float(total), "cagr": cagr,
         "sharpe": float(r.mean() / std * np.sqrt(bpy)) if std > 1e-12 else 0.0,
@@ -40,7 +49,7 @@ def compute(ts: pd.Series, equity: np.ndarray, position: np.ndarray, trades: np.
         "profit_factor": float(win.sum() / -loss.sum()) if len(loss) else None,
         "win_rate": float(len(win) / len(pnl)) if len(pnl) else 0.0,
         "expectancy": float(pnl.mean()) if len(pnl) else 0.0,
-        "trades": len(pnl), "exposure": float((position != 0).mean()), "years": float(years),
+        "trades": len(pnl), "exposure": float(held.mean()), "years": float(years),
     }
 
 

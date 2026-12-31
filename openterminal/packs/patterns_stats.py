@@ -614,10 +614,14 @@ sig("EXHAUSTBAR", "Exhaustion Bar", P, {"n": 20, "mult": 1.6}, exhaustion, "Rep�
     et (close - low)/(high - low) <= 0.5.""", "barre d'épuisement, exhaustion bar, climax bar, capitulation")
 
 
+# Prices are not whole numbers for a computer: 101.3 - 101.0 and 100.8 - 100.5 differ in their last digit. Under this, two sizes or two shares are equal.
+TINY = 1e-9
+
+
 def _after_narrow(df, n, need_inside):
     h, low, c = col(df, "high", "low", "close")
     r = S(h - low)
-    tight = r <= r.rolling(max(2, int(n))).min()
+    tight = r <= r.rolling(max(2, int(n))).min() + TINY * np.abs(c)
     if need_inside:
         tight = tight & (S(h) < S(h).shift()) & (S(low) > S(low).shift())
     tight = np.r_[False, tight.to_numpy()[:-1]]
@@ -846,7 +850,7 @@ def eighty_twenty(df):
     c, g = col(df, "close"), df.groupby(k)
     h, low, size = b["high"], b["low"], b["high"] - b["low"]
     a, z = _div(b["open"] - low, size), _div(b["close"] - low, size)
-    buy, sell = _back((a >= .8) & (z <= .2)) == 1, _back((a <= .2) & (z >= .8)) == 1
+    buy, sell = _back((a >= .8 - TINY) & (z <= .2 + TINY)) == 1, _back((a <= .2 + TINY) & (z >= .8 - TINY)) == 1
     top, bot = _spread(h.shift(), k), _spread(low.shift(), k)
     return _side(_first(buy[k] & (g["low"].cummin().to_numpy() < bot) & (c > bot), k), _first(sell[k] & (g["high"].cummax().to_numpy() > top) & (c < top), k))
 
@@ -940,7 +944,7 @@ sig("SMASHDAY", "Smash Day Reversal", P, {}, smash, "Repère une clôture au-del
 def hidden_smash(df):
     h, low, c = col(df, "high", "low", "close")
     z, c1, c2 = _back(_div(c - low, h - low)), _back(c), _back(c, 2)
-    return _side((c1 > c2) & (z <= .25) & (h > _back(h)), (c1 < c2) & (z >= .75) & (low < _back(low)))
+    return _side((c1 > c2) & (z <= .25 + TINY) & (h > _back(h)), (c1 < c2) & (z >= .75 - TINY) & (low < _back(low)))
 
 
 sig("HIDDENSMASH", "Hidden Smash Day", P, {}, hidden_smash, "Repère une barre qui progresse mais clôture à l'opposé de son amplitude, démentie par la suivante.",
@@ -1147,7 +1151,7 @@ def lizard(df, n=10):
     o, h, low, c = col(df, "open", "high", "low", "close")
     n = max(2, int(n))
     a, z = _div(o - low, h - low), _div(c - low, h - low)
-    return _side((a >= .75) & (z >= .75) & (low < _back(S(low).rolling(n).min())), (a <= .25) & (z <= .25) & (h > _back(S(h).rolling(n).max())))
+    return _side((a >= .75 - TINY) & (z >= .75 - TINY) & (low < _back(S(low).rolling(n).min())), (a <= .25 + TINY) & (z <= .25 + TINY) & (h > _back(S(h).rolling(n).max())))
 
 
 sig("LIZARD", "Lizard Bar", P, {"n": 10}, lizard, "Repère une barre qui plonge à un nouvel extrême mais ouvre et clôture à l'autre bout.",
@@ -1159,7 +1163,7 @@ sig("LIZARD", "Lizard Bar", P, {"n": 10}, lizard, "Repère une barre qui plonge 
 def expansion(df, n=40, width=9):
     h, low = col(df, "high", "low")
     n, r = max(2, int(n)), S(h - low)
-    wide = (r >= r.rolling(max(2, int(width))).max()).to_numpy()
+    wide = (r >= r.rolling(max(2, int(width))).max() - TINY * h).to_numpy()
     top, bot = h > _back(S(h).rolling(n).max()), low < _back(S(low).rolling(n).min())
     return _side(wide & top & ~bot, wide & bot & ~top)
 

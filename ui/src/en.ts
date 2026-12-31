@@ -1648,7 +1648,7 @@ export const RULES: [RegExp, string][] = [
   [/^Perte totale ([\d.]+%)$/, "Total loss $1"],
   [/^Temps écoulé ([\d.]+%)$/, "Out of time $1"],
   [/^([\d\s\u202f,.]+) bougies$/, "$1 bars"],
-  [/^(\d+) trous$/, "$1 gaps"],
+  [/^1 trou$/, "1 gap"], [/^(\d+) trous$/, "$1 gaps"],
   [/^(\d+) indicateurs$/, "$1 indicators"],
   [/^Retirer (.+)$/, "Remove $1"],
   [/^Chercher parmi (\d+)$/, "Search $1"],

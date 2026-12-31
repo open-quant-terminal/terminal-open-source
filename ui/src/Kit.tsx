@@ -6,8 +6,8 @@ import type { Ctx } from './App'
 import { lang, tr } from './lang'
 import { family, knob } from './words'
 
-export const DEFAULT: Money = { cash: 10000, risk: 0.01, allocation: 1, max_leverage: 5, allow_short: true, spread_bps: 2, slippage_bps: 1, commission_bps: 1, financing: 0, auto: true, currency: '$' }
-export type Costs = { spread_bps: number; slippage_bps: number; commission_bps: number; financing: number; say?: string }
+export const DEFAULT: Money = { cash: 10000, risk: 0.01, allocation: 1, max_leverage: 5, allow_short: true, spread_bps: 2, slippage_bps: 1, commission_bps: 1, financing: 0, auto: true, rates: true, currency: '$' }
+export type Costs = { spread_bps: number; slippage_bps: number; commission_bps: number; financing: number; carry?: string; say?: string }
 const usuals = new Map<string, Costs>()
 /** What a trade usually costs on this market, as the server estimates it. */
 export function useMarketCosts(dataset: string, on = true) {
@@ -37,14 +37,14 @@ export const setting = (l: string) => l === 'sl_atr' ? 'Stop (ATR)' : l === 'tp_
 export const LockNote = ({ go }: { go?: (v: 'data') => void }) => <div className="locknote"><Lock size={15} /><span>L'order flow a besoin du volume réel des futures. Il s'ouvre dès qu'un flux futures est connecté.</span>{go && <button onClick={() => go('data')}>Connecter un flux futures</button>}</div>
 export type Figure = [string, string, (number | null)?]
 export const Strip = ({ list }: { list: Figure[] }) => <dl className="sx-strip">{list.map(([a, b, t]) => <div key={a}><dt>{a}</dt><dd className={tone(t)}>{b}</dd></div>)}</dl>
-export const Group = ({ name, hint, children }: { name: string; hint?: string; children: ReactNode }) => <fieldset title={hint}><legend>{name}</legend>{children}</fieldset>
+export const Group = ({ name, hint, more, children }: { name: string; hint?: string; more?: ReactNode; children: ReactNode }) => <fieldset title={hint}><legend>{name}{more}</legend>{children}</fieldset>
 export const Tabs = <K extends string>({ list, on, set }: { list: readonly (readonly [K, string])[]; on: K; set: (k: K) => void }) => <div className="sx-tabs" role="tablist">{list.map(([k, l]) => <button key={k} role="tab" aria-selected={on === k} onClick={() => set(k)}>{l}</button>)}</div>
 
 /** A number applied once it is written: Enter, arrows, or leaving the box. */
-export function Field({ label, value, set, step = 1, by = 1, w = 62, min = 0, max = Infinity }: { label: string; value: number; set: (v: number) => void; step?: number; by?: number; w?: number; min?: number; max?: number }) {
+export function Field({ label, hint, value, set, step = 1, by = 1, w = 62, min = 0, max = Infinity }: { label: string; hint?: string; value: number; set: (v: number) => void; step?: number; by?: number; w?: number; min?: number; max?: number }) {
   const [type, setType] = useState<string>(), put = (v: number) => set(Math.min(max, Math.max(min, +v.toFixed(8))))
   const done = () => { const v = parseFloat((type ?? '').replace(',', '.')); if (!Number.isNaN(v) && v >= 0) put(v / by); setType(undefined) }
-  return <label>{label}<input inputMode="decimal" style={{ width: w }} value={type ?? String(+(value * by).toFixed(4))} onFocus={e => e.target.select()} onChange={e => setType(e.target.value)} onBlur={() => type != null && done()} onKeyDown={e => { if (e.key === 'Enter') done(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setType(undefined); put(value + (e.key === 'ArrowUp' ? step : -step) / by) } }} /></label>
+  return <label title={hint}>{label}<input inputMode="decimal" style={{ width: w }} value={type ?? String(+(value * by).toFixed(4))} onFocus={e => e.target.select()} onChange={e => setType(e.target.value)} onBlur={() => type != null && done()} onKeyDown={e => { if (e.key === 'Enter') done(); if (e.key === 'ArrowUp' || e.key === 'ArrowDown') { e.preventDefault(); setType(undefined); put(value + (e.key === 'ArrowUp' ? step : -step) / by) } }} /></label>
 }
 
 /** Tabs that were opened stay in memory, with their settings and results. */
@@ -84,15 +84,14 @@ export function Choice({ s }: { s: Pick<Setup, 'spec' | 'setSpec' | 'mine' | 'li
 /** Market, strategy, exits, account and costs in one row, applied as soon as they change. */
 export function Ribbon({ s, children, reset, short, bare, any }: { any?: boolean; bare?: boolean; s: Setup; children?: ReactNode; reset?: () => void; short?: boolean }) {
   const { money, spec } = s, f = (q: keyof Money) => (v: number) => s.setMoney({ ...money, [q]: v })
-  const usual = useMarketCosts(s.dataset, !short), auto = !!money.auto && !!usual, fees = auto ? usual! : money, own = (q: Fee) => (v: number) => s.setMoney({ ...money, spread_bps: fees.spread_bps, slippage_bps: fees.slippage_bps, commission_bps: fees.commission_bps, financing: fees.financing ?? 0, auto: false, [q]: v })
-  const moved = (Object.keys(DEFAULT) as (keyof Money)[]).filter(k => k !== 'currency' && !(money.auto && FEES.includes(k as Fee)) && DEFAULT[k] !== money[k]).length + (reset ? 1 : 0)
+  const usual = useMarketCosts(s.dataset, !short), auto = !!money.auto && !!usual, fees = auto ? usual! : money, own = (q: Fee) => (v: number) => s.setMoney({ ...money, spread_bps: fees.spread_bps, slippage_bps: fees.slippage_bps, commission_bps: fees.commission_bps, financing: fees.financing ?? 0, auto: false, rates: q === 'financing' ? v > 0 : auto || money.rates !== false, [q]: v })
+  const moved = (Object.keys(DEFAULT) as (keyof Money)[]).filter(k => k !== 'currency' && k !== 'rates' && !(money.auto && FEES.includes(k as Fee)) && DEFAULT[k] !== money[k]).length + (reset ? 1 : 0)
   return <div className="sx-ribbon">
     {!bare && <Group name="Test"><div className="lab">Marché<Place s={s} any={any} /></div><label>Stratégie<Choice s={s} /></label></Group>}
     {!short && children}
     {spec && <Group name="Sorties"><Field label="Stop (ATR)" value={spec.sl_atr} step={.25} max={100} set={v => s.setSpec({ ...spec, sl_atr: v })} /><Field label="Objectif (ATR)" value={spec.tp_atr} step={.25} max={100} set={v => s.setSpec({ ...spec, tp_atr: v })} /></Group>}
     <Group name="Compte"><Field label="Capital" value={money.cash} step={1000} min={1} set={f('cash')} w={76} /><label title="Devise du compte. Le terminal ne convertit pas : les gains sont comptés dans cette devise.">Devise<select className="tiny" value={money.currency ?? '$'} onChange={e => s.setMoney({ ...money, currency: e.target.value })}>{['$', '€', '£', ' CHF', ' USDT'].map(x => <option key={x} value={x}>{x.trim()}</option>)}</select></label><Field label="Risque (%)" value={money.risk} by={100} step={.1} min={.0001} max={1} set={f('risk')} />{!short && <Field label="Levier max" value={money.max_leverage} min={1} set={f('max_leverage')} />}</Group>
-    {!short && <Group hint={auto ? `${tr(usual!.say ?? '')} ${tr('Estimation : tape les frais de ton broker pour les remplacer.')}` : undefined} name={auto ? 'Frais du marché (pb)' : 'Mes frais (pb)'}><Field label="Spread" value={+fees.spread_bps.toFixed(2)} step={.1} w={48} set={own('spread_bps')} /><Field label="Glissement" value={+fees.slippage_bps.toFixed(2)} step={.1} w={48} set={own('slippage_bps')} /><Field label="Commission" value={+fees.commission_bps.toFixed(2)} step={.1} w={48} set={own('commission_bps')} /><Field label="Nuits (%/an)" value={fees.financing ?? 0} step={.5} max={100} w={48} set={own('financing')} />
-      {!auto && usual && <button className="reset" title={usual.say ? `${tr(usual.say)} ${tr('Estimation : tape les frais de ton broker pour les remplacer.')}` : undefined} onClick={() => s.setMoney({ ...money, auto: true })}>Auto</button>}</Group>}
+    {!short && <Group hint={auto ? `${tr(usual!.say ?? '')} ${tr('Estimation : tape les frais de ton broker pour les remplacer.')}` : undefined} name={auto ? 'Frais du marché (pb)' : 'Mes frais (pb)'} more={!auto && usual && <button className="back" title={usual.say ? `${tr(usual.say)} ${tr('Estimation : tape les frais de ton broker pour les remplacer.')}` : undefined} onClick={() => s.setMoney({ ...money, auto: true, rates: true })}>Auto</button>}><Field label="Spread" value={+fees.spread_bps.toFixed(2)} step={.1} w={48} set={own('spread_bps')} /><Field label="Glissement" value={+fees.slippage_bps.toFixed(2)} step={.1} w={48} set={own('slippage_bps')} /><Field label="Commission" value={+fees.commission_bps.toFixed(2)} step={.1} w={48} set={own('commission_bps')} /><Field label="Nuits (%/an)" hint="Marge du broker pour chaque nuit. Le taux du marché s'ajoute tout seul, différent à l'achat et à la vente. Mets 0 pour un compte sans swap." value={fees.financing ?? 0} step={.5} max={100} w={48} set={own('financing')} /></Group>}
     {short && children}
     {!short && <Group name={moved ? `${moved} ${moved > 1 ? 'modifiés' : 'modifié'}` : 'Réglages'}><button className="reset" aria-label="Réinitialiser" disabled={!moved} title="Remet la période, le capital, le risque, le levier et les frais à leurs valeurs d'origine. La stratégie ne change pas." onClick={() => { s.setMoney({ ...DEFAULT, currency: money.currency }); reset?.() }}><RotateCcw size={13} />Réinitialiser</button></Group>}</div>
 }
@@ -158,3 +157,6 @@ export function useAsk<T>(path: string, body: object | null, who = '') {
 }
 /** Says that the result on screen was made with other settings. */
 export const Old = ({ when, children = 'Réglages changés : relance pour mettre à jour' }: { when: boolean; children?: ReactNode }) => when ? <span className="old">{children}</span> : null
+
+/** How far a source is behind the clock. */
+export const behind = (m: number) => `${tr('dernier prix il y a')} ${m < 120 ? `${m} min` : m < 2880 ? `${Math.round(m / 60)} h` : `${Math.round(m / 1440)} ${tr('j')}`}`

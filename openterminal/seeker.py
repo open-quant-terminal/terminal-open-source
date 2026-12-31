@@ -118,9 +118,8 @@ def _days(eq, worst, best, used, starts):
 
 def days(r: Result, starts: np.ndarray) -> prop.Days:
     """prop.daily, thirty times faster: the days of a market are cut once."""
-    used = r.position != 0
-    if len(r.trades):
-        used[r.trades[:, 0].astype(int)] = used[r.trades[:, 1].astype(int)] = True
+    used = np.zeros(len(r.equity), bool)
+    used[r.trades[:, 0].astype(int)] = True
     return prop.Days(*_days(r.equity, r.worst, r.best, used, starts))
 
 

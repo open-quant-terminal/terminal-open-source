@@ -27,7 +27,7 @@ openterminal-mcp = "openterminal.mcp_server:main"
 packages = ["openterminal", "openterminal.packs", "openterminal.routes", "openterminal.exporters"]
 
 [tool.setuptools.package-data]
-openterminal = ["static/**/*", "metatrader/*"]
+openterminal = ["*.json", "static/**/*", "metatrader/*"]
 
 [tool.ruff]
 line-length = 200

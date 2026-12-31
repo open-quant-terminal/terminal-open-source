@@ -7,7 +7,7 @@ import numpy as np
 
 from .engine import Account, Costs
 from .indicators import Cache
-from .metrics import bar_returns, bars_per_year, deflated_sharpe
+from .metrics import bar_returns, bars_per_year, deflated_sharpe, fair_returns
 from .optimize import optimize, slice_sharpe, split
 from .strategy import run
 
@@ -26,7 +26,7 @@ def screen(specs: list[dict], cache: Cache, share: float = 0.7, min_trades: int 
         (a, na), (b, nb) = slice_sharpe(r, 0, k), slice_sharpe(r, k, len(df))
         rows.append({"id": s.get("id"), "name": s["name"], "family": s["family"], "spec": s, "train": a, "test": b, "train_trades": na,
                      "test_trades": nb, "total_return": r.metrics["total_return"], "max_drawdown": r.metrics["max_drawdown"]})
-        rets.append(bar_returns(r.equity)[:k - 1].astype("float32") if na >= min_trades else None)
+        rets.append(fair_returns(r.equity[:k]).astype("float32") if na >= min_trades else None)
         if tell:
             line = r.equity[::max(1, len(r.equity) // 60)] / account.cash
             tell(i + 1, rate=float(a * ann) if na >= min_trades else -99.0, path={"n": i, "state": 4 if r.equity[-1] >= account.cash else 2, "days": len(line), "line": line.round(4).tolist()})
@@ -76,8 +76,9 @@ def walk_forward(spec: dict, cache: Cache, folds: int = 5, engine: str = "bayes_
         if tell:
             tell(f + 1, stage="walk", log=("fold", {"n": f + 1, "count": folds, "return": rows[-1]["return"], "start": rows[-1]["start"], "end": rows[-1]["end"]}))
     r = np.concatenate(chained)
-    sd = r.std(ddof=1)
     curve = np.cumprod(1 + r)
+    fair = fair_returns(np.r_[1.0, curve])
+    sd = fair.std(ddof=1)
     return {"folds": rows, "positive_folds": sum(x["return"] > 0 for x in rows), "return": float(curve[-1] - 1),
-            "sharpe": float(r.mean() / sd * np.sqrt(bars_per_year(df["timestamp"]))) if sd > 1e-12 else 0.0, "equity": curve.tolist(),
+            "sharpe": float(fair.mean() / sd * np.sqrt(bars_per_year(df["timestamp"]))) if sd > 1e-12 else 0.0, "equity": curve.tolist(),
             "start_bar": block}

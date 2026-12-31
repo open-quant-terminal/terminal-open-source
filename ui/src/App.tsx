@@ -14,7 +14,7 @@ import { lookNow, onLook, setLook } from './design'
 import { bySource, opener, useFeeds } from './Feeds'
 import { Gather } from './Library'
 import { Introspection } from './Introspection'
-import { LABELS, asset, loadKept, restored, title } from './Kit'
+import { LABELS, asset, behind, loadKept, restored, title } from './Kit'
 import { Assistant, Paper } from './Live'
 import { locale, tr } from './lang'
 import { Macro, useClock } from './Macro'
@@ -41,7 +41,7 @@ export type Ctx = {
   dataset: string; datasets: string[]; openDataset: (n: string) => void; reload: (open?: string) => Promise<void>
   spec?: Spec; setSpec: (s?: Spec) => void; money: Money; setMoney: (m: Money) => void
   engines: Record<string, string>; timeframes: string[]; go: (v: View) => void; fail: (e: unknown) => void; bars?: Bars
-  catalog: Indicator[]; sheet: string; openSheet: (name: string) => void; basket: Item[]; setBasket: (b: Item[]) => void; test?: Test; tick?: Tick; feed?: { ms?: number; error?: string }; launch: number; unseen: number; setUnseen: (v: number) => void; refresh: () => void
+  catalog: Indicator[]; sheet: string; openSheet: (name: string) => void; basket: Item[]; setBasket: (b: Item[]) => void; test?: Test; tick?: Tick; feed?: { ms?: number; late?: number; error?: string }; launch: number; unseen: number; setUnseen: (v: number) => void; refresh: () => void
   /** Keep a strategy, or the one on screen. */ save: (s?: Spec) => void; /** Open its rules in the builder. */ edit: (s: Spec) => void; draft?: { spec: Spec; n: number }
 }
 /** Every screen, by family, in the order of the toolbar. */
@@ -74,7 +74,7 @@ export function App() {
   const [money, setMoney] = useState<Money>(restored(LAST.money)), [unseen, setUnseen] = useState(LAST.unseen ?? .3), [turn, setTurn] = useState(0), refresh = useCallback(() => setTurn(n => n + 1), [])
   const [error, setError] = useState('')
   const [sheet, openSheet] = useState(''), [find, setFind] = useState(false), [launch, setLaunch] = useState(0)
-  const [tick, setTick] = useState<Tick>(), [feed, setFeed] = useState<{ ms?: number; error?: string }>()
+  const [tick, setTick] = useState<Tick>(), [feed, setFeed] = useState<{ ms?: number; late?: number; error?: string }>()
   const [saving, setSaving] = useState<Spec>(), [draft, setDraft] = useState<{ spec: Spec; n: number }>(), [stale, setStale] = useState(false)
   const [basket, keep] = useState<Item[]>(() => stored('basket', []))
   const setBasket = useCallback((b: Item[]) => { keep(b); localStorage.setItem('basket', JSON.stringify(b)) }, [])
@@ -128,10 +128,10 @@ export function App() {
     const beat = async () => {
       let next = 5
       if (!document.hidden) try {
-        const r = await api<{ live: boolean; every: number; added: number; ms: number; bar: Tick | null }>(`/datasets/${dataset}/live`)
+        const r = await api<{ live: boolean; every: number; added: number; ms: number; late?: number | null; bar: Tick | null }>(`/datasets/${dataset}/live`)
         if (!on || !r.live) return
         if (r.added) { const b = await api<Bars>('/datasets/' + dataset); if (!on) return; setBars(b) }
-        setTick(r.bar ?? undefined); setFeed({ ms: r.ms }); wait = 0; next = r.every
+        setTick(r.bar ?? undefined); setFeed({ ms: r.ms, late: r.late ?? undefined }); wait = 0; next = r.every
       } catch (e) { if (!on) return; wait = Math.min(120, (wait || 5) * 2); next = wait; setFeed({ error: (e as Error).message }) }
       if (on) timer = window.setTimeout(beat, next * 1000)
     }
@@ -196,7 +196,7 @@ export function App() {
     <Shell find={() => setFind(true)} view={view} go={v => go(v as View)} groups={GROUPS}
       file={[{ label: 'Ajouter un marché', run: () => go('data') }, { label: 'Créer une stratégie', run: () => go('strategies') }, { label: 'Enregistrer la stratégie', keys: '⌘S', off: !spec, run: () => save() }, { label: 'Mes stratégies', run: () => go('mine') }, { label: 'Exporter vers TradingView (Pine Script)', off: !spec, run: () => go('export') }, { label: 'Fermer la stratégie', off: !spec, run: () => setSpec(undefined) }, { label: 'Assistant IA', run: () => go('ai') }, null, { label: 'Fond noir', on: look.theme === 'dark', run: () => setLook({ theme: 'dark' }) }, { label: 'Fond blanc', on: look.theme === 'light', run: () => setLook({ theme: 'light' }) }, { label: 'Heure de Paris', on: look.zone !== 'UTC', run: () => setLook({ zone: 'Europe/Paris' }) }, { label: 'Heure UTC', on: look.zone === 'UTC', run: () => setLook({ zone: 'UTC' }) }, { label: 'Bougies vertes et rouges', on: look.candles === 'classic', run: () => setLook({ candles: look.candles === 'classic' ? 'soft' : 'classic' }) }]}>
       <button className="now" title="Ouvrir le graphique" onClick={() => go(bars ? 'chart' : 'data')}><small>Marché</small>{bars ? <><b>{asset(bars.name).label}</b><i>{asset(bars.name).tf}</i><span>{num(price, price > 10 ? 2 : 5)}</span> <span className={change >= 0 ? 'up' : 'down'}>{change >= 0 ? '+' : ''}{pct(change, 2)}</span></> : <b>aucun</b>}
-        {feed && <span title={feed.error}><i className={'lamp ' + (feed.error ? 'bad' : 'live')} /><span className="extra">{feed.error ? 'flux interrompu' : 'en direct'}</span></span>}</button>
+        {feed && <span title={feed.error}><i className={'lamp ' + (feed.error ? 'bad' : feed.late ? 'late' : 'live')} /><span className="extra">{feed.error ? 'flux interrompu' : feed.late ? behind(feed.late) : 'en direct'}</span></span>}</button>
       <button className="now grow" title={spec ? 'Ouvrir le backtest' : 'Créer une stratégie'} onClick={() => go(spec ? 'backtest' : 'strategies')}><small>Stratégie</small><b>{spec?.name ?? 'aucune'}</b></button>{spec && <Keeper spec={spec} save={() => save()} cls="now keep" />}</Shell>
     <Tape /><Rail view={view} go={v => go(v as View)} groups={GROUPS} wide={wide} pin={pin} />
     <main>{stale && <div className="fresh" role="status"><b>Le terminal a été mis à jour.</b><span>Cette page montre encore les anciens écrans.</span><button className="primary" onClick={() => location.reload()}>Recharger</button></div>}{error && <div className="error" role="alert"><span>{error}</span><button className="ghost" aria-label="Fermer" onClick={() => setError('')}>×</button></div>}
@@ -208,7 +208,7 @@ export function App() {
     <DesignBar view={view} />
     <footer className="status">
       <span>{q ? `${q.bars.toLocaleString(locale)} bougies` : 'aucune donnée'}</span>{q && <span>{day(q.start)} – {day(q.end)}</span>}
-      {q && <span className={q.gaps ? 'warn' : ''}>{`${q.gaps} trous`}</span>}
+      {q && <span className={q.gaps ? 'warn' : ''}>{q.gaps === 1 ? "1 trou" : `${q.gaps} trous`}</span>}
       <Gather c={ctx} /><span className="grow" /><Sessions /><span>{status ? `${status.indicators} indicateurs` : 'connexion…'}</span><Update version={status?.version} />
     </footer>
   </div>

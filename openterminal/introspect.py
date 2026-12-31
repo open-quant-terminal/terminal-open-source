@@ -10,11 +10,21 @@ from .indicators import CATALOG, Cache
 from .strategy import SIDES, _all, _operand, run, signals
 
 
+@njit(cache=True)
+def last_bar(high, low, leave, side, why):
+    """Highest and lowest price counted on the bar that closed a trade. Closed on a signal, it left at the open; on its stop, nothing worse and no gain is sure.
+    On its target, what the bar did against it counts, since it may have come first; at the end of the prices, the whole bar was lived."""
+    if why == 2:
+        return (leave, min(low, leave)) if side > 0 else (max(high, leave), leave)
+    return (max(high, leave), min(low, leave)) if why == 3 else (leave, leave)
+
+
 def excursions(cache: Cache, t: np.ndarray) -> tuple[float, float]:
-    """Best and worst price move during the trade, in price. On the exit bar only the exit price is known to be reached."""
+    """Best and worst price move during the trade, in price. On the exit bar the worst point counts, and the best one only if it is sure."""
     a, b, side, entry, leave = int(t[0]), int(t[1]), t[2], t[3], t[4]
-    high = np.r_[cache.df["high"].to_numpy()[a:b], leave, entry]
-    low = np.r_[cache.df["low"].to_numpy()[a:b], leave, entry]
+    up, down = last_bar(float(cache.df["high"].iloc[b]), float(cache.df["low"].iloc[b]), leave, side, int(t[7]))
+    high = np.r_[cache.df["high"].to_numpy()[a:b], up, entry]
+    low = np.r_[cache.df["low"].to_numpy()[a:b], down, entry]
     return (high.max() - entry, entry - low.min()) if side > 0 else (entry - low.min(), high.max() - entry)
 
 
@@ -23,7 +33,8 @@ def _sweep(high, low, t):
     out = np.empty((len(t), 2))
     for i in range(len(t)):
         a, b, entry, leave = int(t[i, 0]), int(t[i, 1]), t[i, 3], t[i, 4]
-        up, down = max(entry, leave), min(entry, leave)
+        up, down = last_bar(high[b], low[b], leave, t[i, 2], int(t[i, 7]))
+        up, down = max(entry, up), min(entry, down)
         for j in range(a, b):
             up, down = max(up, high[j]), min(down, low[j])
         out[i, 0], out[i, 1] = (up - entry, entry - down) if t[i, 2] > 0 else (entry - down, up - entry)

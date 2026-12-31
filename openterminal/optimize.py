@@ -19,7 +19,7 @@ from scipy.stats import norm, qmc
 from .derived import BASE
 from .engine import Account, Costs
 from .indicators import CATALOG, Cache
-from .metrics import bar_returns, deflated_sharpe
+from .metrics import deflated_sharpe, fair_returns
 from .strategy import SIDES, run
 
 optuna.logging.set_verbosity(optuna.logging.ERROR)
@@ -255,7 +255,7 @@ def split(df, share: float = 0.7):
 
 def slice_sharpe(result, a: int, b: int) -> tuple[float, int]:
     """Per-bar Sharpe and trades closed, between bars a and b."""
-    r = bar_returns(result.equity)[max(a - 1, 0):b - 1]
+    r = fair_returns(result.equity[max(a - 1, 0):b])
     sd = r.std(ddof=1) if len(r) > 1 else 0.0
     n = int(((result.trades[:, 1] >= a) & (result.trades[:, 1] < b)).sum()) if len(result.trades) else 0
     return (float(r.mean() / sd) if sd > 1e-12 else 0.0), n
@@ -393,7 +393,7 @@ def optimize(spec: dict, cache: Cache, engine: str = "bayes_tpe", budget: int = 
                 sr, n = slice_sharpe(r, 0, k)
                 # Always below any real result, and better when closer to the minimum: the search still knows where to go.
                 memo[values] = (max(sr, -0.999) if n >= min_trades else -2 + n / min_trades, sr)
-                x = bar_returns(r.equity)
+                x = fair_returns(r.equity)
                 if n >= min_trades and len(blocks) < 5000:
                     blocks.append(np.array([np.add.reduceat(v, edges[:-1]) for v in (x[:edges[-1]], x[:edges[-1]] ** 2)]))
             except ValueError:
@@ -438,7 +438,7 @@ def optimize(spec: dict, cache: Cache, engine: str = "bayes_tpe", budget: int = 
         "enough_trades": best > -1 and ntr >= min_trades,
         "train_sharpe": tr * ann, "test_sharpe": te * ann, "train_trades": ntr, "test_trades": nte,
         "before_train_sharpe": btr * ann, "before_test_sharpe": bte * ann,
-        "deflated_sharpe": deflated_sharpe(bar_returns(full.equity)[:k - 1], trials, max(1, len(memo))),
+        "deflated_sharpe": deflated_sharpe(fair_returns(full.equity[:k]), trials, max(1, len(memo))),
         "trials": [[*map(float, v), float(s * ann) if s > -1 else None] for v, (s, _) in memo.items()][:2000],
         "history": [float(v * ann) if v > -1 else None for v in np.maximum.accumulate(history)],
     }

@@ -25,6 +25,80 @@ def home() -> Path:
     return p
 
 
+TITLES = {"price": "close", "last": "close", "dernier": "close", "cloture": "close", "clôture": "close", "fermeture": "close", "ouverture": "open", "ouv.": "open", "haut": "high", "plus_haut": "high",
+          "bas": "low", "plus_bas": "low", "heure": "time", "jour": "date", "vol.": "vol", "gmt_time": "timestamp", "date_time": "timestamp", "local_time": "timestamp"}
+
+
+def _numbers(x: pd.Series, comma: bool) -> pd.Series:
+    """Prices written by hand or by a spreadsheet: 1 234,5 or 1,234.5 or 1.2M. `comma`: the comma can only be a decimal mark in this file."""
+    if pd.api.types.is_numeric_dtype(x):
+        return x
+    s = x.astype("string").str.replace(r"[\s\u00a0\u202f'$€£%]", "", regex=True)
+    both = s.str.contains(",", regex=False) & s.str.contains(".", regex=False)
+    if both.fillna(False).any():
+        last = s[both.fillna(False)].iloc[0]
+        s = s.str.replace("." if last.rfind(",") > last.rfind(".") else ",", "", regex=False).str.replace(",", ".", regex=False)
+    elif comma and not s.str.contains(r",\d*,", regex=True).fillna(False).any():
+        s = s.str.replace(",", ".", regex=False)
+    else:
+        s = s.str.replace(",", "", regex=False)
+    unit = s.str.extract(r"([KMBkmb])$")[0].str.upper().map({"K": 1e3, "M": 1e6, "B": 1e9}).fillna(1.0)
+    return pd.to_numeric(s.str.replace(r"[KMBkmb]$", "", regex=True), errors="coerce").astype("float64") * unit.astype("float64")
+
+
+def _iso(ts: pd.Series) -> pd.Series:
+    """Dates of a file, written year first. 03/04/2026 is read in both ways and the one that holds together is kept: with the other one the days jump from month to month."""
+    s = ts.astype("string").str.strip()
+    packed = s.str.extract(r"^(\d{4})(\d\d)(\d\d)(?:[ T,;]?(\d{1,2}):?(\d\d):?(\d\d)?)?(?:\.0+)?$")
+    if len(s) and packed[0].notna().mean() > .9 and packed[0].dropna().astype(int).between(1900, 2100).all():
+        return packed[0] + "-" + packed[1] + "-" + packed[2] + " " + packed[3].fillna("0").str.zfill(2) + ":" + packed[4].fillna("00") + ":" + packed[5].fillna("00")
+    got = s.str.extract(r"^(\d{1,2})[./-](\d{1,2})[./-](\d{4}|\d\d)(?!\d)(.*)$")
+    if not len(s) or got[0].notna().mean() <= .9:
+        return s.str.replace(r"^(\d{4})[./](\d{1,2})[./](\d{1,2})", r"\1-\2-\3", regex=True)
+    a, b, y = (pd.to_numeric(got[k], errors="coerce").astype("float64") for k in range(3))
+    y = y.where(y > 99, y + 2000)
+
+    def read(d, m):
+        return pd.to_datetime(pd.DataFrame({"year": y, "month": m, "day": d}), errors="coerce")
+    day, month = read(a, b), read(b, a)
+    if (a > 12).any() != (b > 12).any():
+        kept = day if (a > 12).any() else month
+    else:
+        far = [x.max() - x.min() for x in (day, month)]
+        if far[0] == far[1] and not day.equals(month):
+            raise ValueError("Impossible de savoir si ces dates sont écrites jour/mois ou mois/jour. Écris-les 2026-04-03 dans le fichier.")
+        kept = day if far[0] <= far[1] else month
+    return (kept.dt.strftime("%Y-%m-%d") + got[3].str.replace(",", " ", regex=False)).astype("string")
+
+
+def tidy(df: pd.DataFrame, sep: str) -> pd.DataFrame:
+    """A file as people write it, in the shape `normalize` reads: names, decimal marks, dates. Refused when many of its dates cannot be read, instead of losing the bars in silence."""
+    df = df.rename(columns=lambda c: str(c).strip().strip("<>").lower().replace(" ", "_")).rename(columns=TITLES)
+    df = df.loc[:, ~df.columns.duplicated()]
+    if "date" in df and "time" in df and not df["time"].astype(str).str.match(r"\d{4}-\d\d-\d\d|\d{10}").all():
+        hour = df["time"].astype(str).str.replace(r"\.0$", "", regex=True)
+        if hour.str.fullmatch(r"\d{1,6}").mean() > .9:  # 930 or 93000
+            hour = hour.str.zfill(6 if (hour.str.len() > 4).any() else 4)
+        df = df.assign(timestamp=df["date"].astype(str).str.replace(r"\.0$", "", regex=True) + " " + hour).drop(columns=["date", "time"])
+    when = next((c for c in ("timestamp", "date", "time", "datetime", "ts") if c in df), None)
+    comma = sep != "," or any(df[c].astype(str).str.contains(r"\.\d{3},|^\d+,\d+$", regex=True).any() and not df[c].astype(str).str.contains(r",\d{3}\.|\d\.\d*$", regex=True).any()
+                              for c in ("open", "high", "low", "close") if c in df)
+    for c in df.columns:
+        if c != when and c not in ("date", "time"):
+            df = df.assign(**{c: _numbers(df[c], comma)})
+    if when is None:
+        return df
+    ts = df[when]
+    if pd.api.types.is_numeric_dtype(ts):
+        return df.assign(**{when: _iso(ts.astype("int64"))}) if len(ts) and ts.notna().all() and ts.between(19000101, 21001231).all() else df
+    ts = _iso(ts)
+    prices = df[[c for c in ("open", "high", "low", "close", "o", "h", "l", "c") if c in df]].notna().any(axis=1)  # titles written again and empty lines are not bars
+    lost = prices & pd.to_datetime(ts, utc=True, errors="coerce", format="mixed").isna() & ~ts.str.fullmatch(r"\d{9,19}").fillna(False)
+    if lost.any():
+        raise ValueError(f"{int(lost.sum())} dates illisibles dans ce fichier, par exemple « {df[when][lost].iloc[0]} ». Écris-les 2026-04-03 09:30.")
+    return df.assign(**{when: ts})
+
+
 def normalize(df: pd.DataFrame) -> pd.DataFrame:
     """UTC, sorted, unique, numeric. Impossible bars raise instead of being silently repaired."""
     df = df.rename(columns=lambda c: str(c).strip().strip("<>").lower().replace(" ", "_"))
@@ -34,7 +108,11 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
         df = df.assign(timestamp=df["date"].astype(str) + " " + df["time"].astype(str)).drop(columns=["date", "time"])
     elif "date" in df and "timestamp" not in df:
         df = df.rename(columns={"date": "timestamp"})
-    df = df.rename(columns={k: v for k, v in ALIASES.items() if k in df and v not in df})
+    for k, v in ALIASES.items():
+        if k in df and v not in df:
+            df = df.rename(columns={k: v})
+        elif k in df and v == "volume" and not pd.to_numeric(df[v], errors="coerce").fillna(0).any():  # MetaTrader: one of its two volumes is empty
+            df = df.assign(volume=df[k])
     missing = [c for c in COLUMNS[:5] if c not in df]
     if missing:
         raise ValueError(f"missing columns: {', '.join(missing)}")
@@ -48,7 +126,7 @@ def normalize(df: pd.DataFrame) -> pd.DataFrame:
     else:
         if not pd.api.types.is_datetime64_any_dtype(ts):
             ts = ts.astype(str).str.replace(r"^(\d{4})\.(\d{2})\.(\d{2})", r"\1-\2-\3", regex=True)
-        out["timestamp"] = pd.to_datetime(ts, utc=True, errors="coerce", format=None)
+        out["timestamp"] = pd.to_datetime(ts, utc=True, errors="coerce", format="mixed")
     for c in COLUMNS[1:]:
         out[c] = pd.to_numeric(out[c], errors="coerce").astype("float64")
     if (quick := native.normalize(out)) is not None:  # the same rules as below. A series it refuses comes back here, to say why
@@ -103,16 +181,16 @@ def read_csv(raw: bytes) -> pd.DataFrame:
         raise ValueError("empty or unreadable file")
     first = text.lstrip().splitlines()[0]
     sep = max(",;\t", key=first.count)
-    if re.match(r"^\d{4}[.\-/]\d", first):  # MetaTrader export without header
+    if re.match(r"^\"?(\d{4}[.\-/]\d|\d{8}\b|\d{1,2}[./-]\d{1,2}[./-]\d{2,4})", first):  # MetaTrader or HistData export without header
         names = ["timestamp", "open", "high", "low", "close", "volume"]
-        if re.match(r"^\S+" + re.escape(sep) + r"\d{1,2}:\d{2}", first):
+        if re.match(r"^\S+" + re.escape(sep) + r"\d{1,2}:?\d{2}(:?\d{2})?" + re.escape(sep), first):
             names = ["date", "time", *names[1:]]
         df = pd.read_csv(io.StringIO(text), sep=sep, header=None)
         df = df.iloc[:, :len(names)]
         df.columns = names[:df.shape[1]]
     else:
         df = pd.read_csv(io.StringIO(text), sep=sep)
-    return normalize(df)
+    return normalize(tidy(df, sep))
 
 
 def quality(df: pd.DataFrame) -> dict:
@@ -227,6 +305,28 @@ def repair(df: pd.DataFrame) -> tuple[pd.DataFrame, int]:
     return new, int(changed.sum())
 
 
+def rescale(old: pd.DataFrame, new: pd.DataFrame) -> tuple[pd.DataFrame, float]:
+    """The stored bars at the scale of the ones just read, and by how much they moved. After a split or a dividend, a source divides all its past prices:
+    joined as they are, the two pieces would show a crash that never happened."""
+    both = old[["timestamp", "close"]].merge(new[["timestamp", "close"]], on="timestamp")
+    if len(both) >= 2:
+        low, mid, high = np.quantile(both["close_y"] / both["close_x"], [0.1, 0.5, 0.9])
+        if abs(mid - 1) > 0.002 and high - low < 0.001 * mid:
+            return old.assign(**{c: old[c] * mid for c in ("open", "high", "low", "close")}), float(mid)
+    return old, 1.0
+
+
+def follow(old: pd.DataFrame, new: pd.DataFrame) -> pd.DataFrame:
+    """Adds the bars that came after a stored series. The ones just read must hold one that is already stored, or the very next: otherwise some are missing in between."""
+    last = old["timestamp"].iloc[-1]
+    later = new[new["timestamp"] > last]
+    if later.empty:
+        return old
+    if new["timestamp"].iloc[0] > last + old["timestamp"].diff().median():
+        raise ValueError(f"Il manque des prix entre le {last:%d/%m/%Y %H:%M} et le {new['timestamp'].iloc[0]:%d/%m/%Y %H:%M}. Rien n'a été ajouté. Clique sur Historique max pour compléter.")
+    return normalize(pd.concat([rescale(old, new)[0], later], ignore_index=True))
+
+
 def merge(name: str, df: pd.DataFrame) -> str:
     """Adds bars to a stored series without losing the older ones. Two pieces that do not touch are never glued:
     the new one takes the place, and the older one is kept aside in the `replaced` folder."""
@@ -236,7 +336,7 @@ def merge(name: str, df: pd.DataFrame) -> str:
         if len(df) > 1 and step >= pd.Timedelta(days=1):  # series stored before the days had one convention
             old = day_bars(old)
         if df["timestamp"].iloc[0] <= old["timestamp"].iloc[-1] + 3 * step and df["timestamp"].iloc[-1] >= old["timestamp"].iloc[0] - 3 * step:
-            df = normalize(pd.concat([old, df], ignore_index=True))
+            df = normalize(pd.concat([rescale(old, df)[0], df], ignore_index=True))
         else:
             aside = _path(name).parent / "replaced"
             aside.mkdir(exist_ok=True)

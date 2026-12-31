@@ -60,7 +60,12 @@ def test_vendors(web):  # noqa: F811
         if host == "www.alphavantage.co":
             rows = {f"{t:%Y-%m-%d %H:%M:%S}": {f"{i}. {k}": v for i, (k, v) in enumerate(text.items(), 1)} for t in ny}
             return httpx.Response(200, json={"Meta Data": {}, "Time Series (60min)": rows})
-        return httpx.Response(200, text="\n".join(json.dumps({"hd": {"ts_event": f"{t:%Y-%m-%dT%H:%M:%S}.000000000Z"}, **text}) for t in T))
+        if path == "/v0/metadata.get_dataset_range":
+            return httpx.Response(200, json={"start": "2010-06-06T00:00:00.000000000Z", "end": f"{T[-1]:%Y-%m-%dT%H:%M:%S}.000000000Z"})
+        q = dict(httpx.QueryParams(r.content.decode()))
+        a = pd.Timestamp(q["start"], tz="UTC")
+        b = pd.Timestamp(q["end"], tz="UTC") if "end" in q else a + pd.Timedelta(minutes=1)  # as their documentation says
+        return httpx.Response(200, text="\n".join(json.dumps({"hd": {"ts_event": f"{t:%Y-%m-%dT%H:%M:%S}.000000000Z"}, **text}) for t in T if a <= t < b))
     seen = web(answer)
     for name, symbols in {"twelvedata": ["AAPL"], "massive": ["AAPL", "C:EURUSD"], "tiingo": ["AAPL", "fx:eurusd", "crypto:btcusd"], "eodhd": ["AAPL.US"],
                           "alphavantage": ["IBM"], "databento": ["NQ.v.0", "NQH7"]}.items():

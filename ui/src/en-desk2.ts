@@ -62,7 +62,7 @@ export const DESK2: Record<string, string> = {
   "Passer au tribunal": "Go to the tribunal",
   "Les prix sont coupés en deux. La fin est mise sous scellés.": "Prices are cut in two. The end is sealed.",
   "Chaque stratégie passe dans le moteur de backtest avec les frais.": "Each strategy goes through the backtest engine, costs included.",
-  "Spread, glissement et commission": "Spread, slippage and commission",
+  "Spread, glissement, commission et nuits": "Spread, slippage, commission and nights",
   "Moins de 30 trades, écartée": "Under 30 trades, discarded",
   "Rang donné par le passé seul": "Rank given by the past alone",
   "Taille de position choisie ici": "Position size chosen here",

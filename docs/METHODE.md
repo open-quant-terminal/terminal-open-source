@@ -20,20 +20,33 @@ Chaque test paie le spread, le glissement, la commission et les nuits. Par défa
 
 | Marché | Spread et glissement | Commission par côté | Nuits, par an |
 | --- | --- | --- | --- |
-| Futures | 1 tick et un demi-tick | 3$ par contrat standard (10$ sur Bitcoin et Ethereum) | 0 |
-| Forex et métaux au comptant | 0.3 à 5 pb selon la paire, puis 0.3 pb | 0.35 pb | 1% |
-| CFD et indices | 1 à 5 pb pour les plus courants, puis 1 pb | 0 | 3% |
-| Crypto au comptant | 1 à 4 pb, puis 1 à 3 pb | selon la plateforme, 0.07% à 0.60% | 0 |
-| Crypto perpétuels | 1 à 4 pb, puis 1 à 3 pb | selon la plateforme, 0.03% à 0.06% | 0 |
-| Actions américaines | 1 cent, puis 1 pb | un demi-cent par action | 0 |
+| Futures | 1 tick et un demi-tick | 3$ par contrat standard (10$ sur Bitcoin et Ethereum) | 0, le prix du contrat contient déjà les intérêts |
+| Forex | 0.3 à 2 pb selon la paire, puis 0.3 pb | 0.35 pb | écart entre les taux des deux devises, plus 1% |
+| Or, argent, platine au comptant | 0.6 à 10 pb, puis 0.3 pb | 0.35 pb | taux du dollar payé à l'achat et reçu à la vente, plus 1% |
+| CFD sur indices | 0.6 à 2.5 pb pour les plus courants, puis 0.5 pb | 0 | taux de la devise payé à l'achat et reçu à la vente, plus 3% |
+| CFD sur pétrole, gaz, obligations | 2 à 15 pb, puis 1 pb | 0 | 3% |
+| CFD sur crypto | 5 à 15 pb, puis 1 pb | 0 | 20% à l'achat, 5% à la vente |
+| Crypto au comptant | 0.2 à 2.5 pb, puis 0.5 à 2 pb | selon la plateforme, 0.07% à 0.60% | vente seulement, 5% d'emprunt |
+| Crypto perpétuels | 0.2 à 2 pb, puis 0.5 à 2 pb | selon la plateforme, 0.03% à 0.09% | achat seulement, 0.01% toutes les 8 heures |
+| Actions américaines | 1 cent, puis 1 pb | un demi-cent par action | vente seulement, 0.5% d'emprunt |
 
-Ce qui manque : le taux directeur des CFD, l'écart de taux entre deux devises, le financement des perpétuels et l'emprunt d'actions pour vendre. Les frais d'aujourd'hui sont appliqués à tout l'historique. Les réglages sont dans `openterminal/costs.py`.
+Le swap change avec le sens de la position. Un vendeur peut recevoir de l'argent, par exemple sur l'or quand le taux du dollar dépasse la marge du broker. Les nuits des brokers sont comptées à 17 h à New York, trois le mercredi pour le forex et les métaux, trois le vendredi pour les autres CFD, aucune le week-end.
+
+Les taux viennent de la Banque des règlements internationaux ([taux directeurs](https://data.bis.org/topics/CBPOL)), jour par jour depuis 1999 et mois par mois avant. Chaque nuit utilise le taux connu ce jour-là. Après la dernière date du fichier `openterminal/rates.json` (21 décembre 2026), le dernier taux est gardé.
+
+Ce qui reste approché : les marges des brokers, le financement réel des perpétuels qui change toutes les 8 heures, et l'emprunt d'une action rare. Les spreads et les commissions d'aujourd'hui sont appliqués à tout l'historique. Les réglages sont dans `openterminal/costs.py` et `openterminal/nights.py`.
 
 L'onglet *Brut et net* du backtest rejoue les mêmes règles sans aucun frais et montre l'écart. Les deux courbes s'arrêtent avant la période jamais vue.
 
 ## Limites
 
-Limites connues : pas de carnet d'ordres, et la perte du jour du simulateur prop firm utilise le pire point de chaque bougie, sans connaître l'ordre exact des prix à l'intérieur.
+Limites connues : pas de carnet d'ordres, et la perte du jour du simulateur prop firm utilise le pire point de chaque bougie, sans connaître l'ordre exact des prix à l'intérieur. Les jours des règles prop firm vont de minuit à minuit UTC : l'ouverture du dimanche soir y compte comme un jour à part.
+
+La perte maximum par trade s'entend au stop et hors frais. Avec les frais, un trade perdant coûte un peu plus que le risque choisi, et davantage si le prix saute par-dessus le stop.
+
+Les cours d'actions et les taux passés sont ceux que la source publie aujourd'hui. Les chiffres macro sont dans leur version révisée, pas celle connue le jour même : ils servent à lire le contexte, pas à tester une stratégie.
+
+Les filtres à mémoire longue (Laguerre, Decycler, Roofing…) donnent une valeur dès les premières bougies, avant de s'être stabilisés. Laisse passer une centaine de bougies avant de t'y fier.
 
 ## Comment les indicateurs sont contrôlés
 

@@ -50,7 +50,10 @@ WORDS = {w: k for k, (_, words, _, _) in ASSETS.items() for w in words}
 
 def _note() -> dict:
     f = data.home() / "library.json"
-    return json.loads(f.read_text()) if f.exists() else {}
+    try:
+        return {k: v for k, v in json.loads(f.read_text("utf-8")).items() if isinstance(v, dict)} if f.exists() else {}
+    except ValueError:
+        return {}
 
 
 _lock = threading.Lock()
@@ -74,10 +77,7 @@ def declare(name: str, instrument: str | None = None, zone: str | None = None) -
             data.save(name, to_utc(data.load(name), zone))
             mine["zone"] = zone
         notes[name] = mine
-        f = data.home() / "library.json"
-        tmp = f.with_suffix(f".{threading.get_ident()}.tmp")
-        tmp.write_text(json.dumps(notes))
-        tmp.replace(f)
+        _write(data.home() / "library.json", notes)
     return {"name": name, **mine}
 
 
@@ -144,7 +144,9 @@ def identify(connector: str, symbol: str) -> tuple[str | None, str]:
         up, _, tail = up.rpartition(".")
         kind = {"FOREX": "spot", "CC": "spot", "INDX": "index"}.get(tail, "share")
     elif connector == "twelvedata":
-        kind = "spot" if "/" in up else "share"
+        kind = "spot" if "/" in up else "index" if up in WORDS and WORDS[up] in ("nasdaq", "sp500", "dow", "russell", "vix") else "share"
+    elif connector == "alpaca" and "/" in up:
+        kind = "spot"
     if kind == "future" and connector in ("topstep", "tradovate", "rithmic", "databento"):
         m = re.fullmatch(r"CON\.F\.US\.([A-Z0-9]+)\.\w+", up)
         up = m[1] if m else re.sub(r"[FGHJKMNQUVXZ]\d{1,2}$", "", re.sub(r"\.[CVN]\.\d+$", "", up.partition(":")[0]))
@@ -462,11 +464,25 @@ def everything() -> list[str]:
     return sorted((i for i, e in ENTRIES.items() if (e.connector, e.symbol, e.tf) not in have), key=lambda i: not ENTRIES[i].start)
 
 
+def forget(name: str) -> None:
+    """A file imported again under the same name is another file: what was said about the first one no longer holds."""
+    with _lock:
+        notes = _note()
+        if notes.pop(name, None) is not None:
+            _write(data.home() / "library.json", notes)
+
+
+def _write(f, value) -> None:
+    tmp = f.with_suffix(f".{threading.get_ident()}.tmp")
+    tmp.write_text(json.dumps(value), "utf-8")
+    tmp.replace(f)
+
+
 def gathering(state: str | None = None) -> str | None:
     """Where the first download stands: "on" goes on at the next start, "stopped" and "done" never start again alone, None was never asked."""
-    p = data.home() / "library.json"
+    p = data.home() / "gather.json"  # never the file where the notes about imported series are kept
     if state:
-        p.write_text(json.dumps({"state": state}), "utf-8")
+        _write(p, {"state": state})
         return state
     try:
         return json.loads(p.read_text("utf-8")).get("state")
