@@ -3,7 +3,7 @@ import ctypes
 import os
 import sys
 
-__version__ = "0.1.4"
+__version__ = "0.1.5"
 REPO = ""  # "owner/name" on GitHub, written by the release: empty, the terminal never looks for a new version
 
 

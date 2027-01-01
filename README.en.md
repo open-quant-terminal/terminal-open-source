@@ -31,6 +31,14 @@ curl -fsSL https://github.com/open-quant-terminal/terminal-open-source/releases/
 
 Paste the line for your system and let it work. You don't need Python or an administrator password, just about 700 MB. The terminal opens in your browser, and the first free markets arrive in under a minute on a good connection.
 
+### Update
+
+1. Open your terminal and click the version number, at the very bottom right.
+2. Click "Look for an update", then "Update".
+3. At the end, click "Restart on the new version".
+
+Your strategies, journal, settings and keys stay in place. If the button doesn't work, close the terminal and paste the install line for your system again, it updates too.
+
 ## What you can do
 
 <table>

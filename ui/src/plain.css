@@ -1,0 +1,70 @@
+/* The look of the whole terminal: filled panels, titles on the panel, a line under the open tab, no capitals. Loaded last. */
+*, *::before { text-transform: none !important; } label, .lab, dt, th, legend, small, .sx-tabs button { letter-spacing: 0 !important; }
+label:not(.check), .lab, dt, thead th, .sx-ribbon legend, .subject small, .dock h2, .sh .now small { font-size: 11.5px !important; }
+
+/* Panels */
+.sx-tile, .sx-strip, .verdict, .moves { border-color: transparent !important; } .sx-page { gap: 5px; padding: 5px; }
+.sx-tile > header { height: 32px; min-height: 32px; padding: 0 13px; background: none !important; border-bottom: 0; } .sx-tile > header h2 { font-size: 13.5px; }
+.sx-tile :is(.zone, tbody th, tr.sep td, .sec, h3), :is(.stations, .sample article, .case) :is(header, h2), .versus-figs > header, .say .sub, .bt-stats :is(.grp th, h3) { background: none !important; }
+.stations > .main { border-color: var(--edge) !important; } .stations .main header, .stations .main header * { color: var(--strong) !important; }
+
+/* Tabs */
+.sx-tabs, .tabs-line { height: 33px; background: var(--panel) !important; border-bottom: 1px solid var(--line) !important; } .tabs-line > .sx-tabs { height: 32px; border: 0 !important; }
+.sx-tabs button { position: relative; margin: 0 11px; padding: 0 2px !important; font-size: 13px; font-weight: 500; color: var(--soft); } .sx-tabs button:hover:not(:disabled), .sx-ribbon fieldset .sx-tabs button { background: none !important; color: var(--strong); }
+.sx-tabs button:is([aria-selected=true], [aria-pressed=true]) { background: none !important; color: var(--strong) !important; font-weight: 600; box-shadow: inset 0 -2px var(--accent) !important; }
+.sx-tabs button :is(em, b, small, span) { background: none !important; color: inherit !important; box-shadow: none !important; } .sx-tabs i, .mh-board nav i { background: var(--tint) !important; color: var(--strong) !important; }
+
+/* Fields, small buttons, settings */
+.sx-tile button[aria-pressed=true]:not(.sx-tabs *, .cv-key) { background: var(--tint) !important; color: var(--strong) !important; border-color: transparent !important; } .cv-bar .cv-key.cv-key[aria-pressed] { background: none !important; }
+input:not([type=checkbox], [type=range]), select, .sx-ribbon .reset, .sx-ribbon fieldset button:not(.primary, .sx-tabs *) { background-color: var(--raised); border-color: transparent; border-radius: 0; }
+.sx-ribbon:not(.bar) { background: var(--panel) !important; border-bottom: 0; } .sx-ribbon fieldset { border-color: var(--line); } .sx-ribbon legend { background: none !important; border: 0 !important; font-weight: 600 !important; color: var(--strong) !important; }
+.sx-ribbon fieldset button:not(.primary, .sx-tabs *)[aria-pressed=true] { background: var(--tint); color: var(--strong); } .sx-ribbon fieldset { padding-top: 3px; }
+.kind.kind { border: 0; background: var(--raised); color: var(--mid); } .lib-bar nav button { border-color: transparent; background: var(--raised); border-radius: 0; }
+.writers [aria-pressed=true] :is(small, span) { color: var(--mid) !important; }
+
+/* Top bar and side bar */
+.sh :is(.now, .sw, .sh-find, button) { border-color: transparent !important; } .sh :is(.now, .sw, .sh-find) { background: var(--raised); border-radius: 0; } .sh .sw { overflow: hidden; }
+.sh-mark rect { fill: var(--accent); } .sh-mark path { stroke: var(--on); } .dock button[aria-current=page] { background: none; color: var(--accent); } .clock { background: none; }
+.app:not(.wide) .dock button span { background: var(--tint); color: var(--strong); }
+
+/* The statistics fit beside the chart on a 13 inch screen, even with amounts of five digits. */
+.p-inst .bt-stats.bt-stats table :is(td, th) { padding-left: 3px; padding-right: 3px; } .p-inst .bt-stats.bt-stats table :is(td, th):first-child { padding-left: 11px; } .p-inst .bt-stats.bt-stats table :is(td, th):last-child { padding-right: 9px; }
+
+/* The bar of the prop firm screens holds on one line, button included. */
+@media (max-width: 1620px) { .sx-ribbon:has(.big-go) select { width: 112px; } .sx-ribbon:has(.big-go) select.mid { width: 100px; } .sx-ribbon:has(.big-go) select.thin { width: 70px; } .sx-ribbon:has(.big-go) select.wide { width: 158px; } .sx-ribbon:has(.big-go) fieldset { padding-left: 7px; padding-right: 7px; gap: 6px; } }
+
+/* Brushed gold, the gradient runs under the border so that no line shows. */
+button.primary:not(:disabled) { background: var(--btn) border-box; border-color: transparent; color: var(--btn-on); }
+[data-theme=light] button.primary:hover:not(:disabled) { filter: brightness(1.9); }
+button.primary:disabled { opacity: 1; background: var(--raised); border: 1px solid var(--box); color: var(--soft); } .sx-ribbon .big-go { height: 31px; }
+
+/* Panels, strips of figures, fields and groups of settings keep their frame, on black and on white. */
+:root:root :is(.sx-tile, .sx-strip, .bt-heads, .verdict, .moves, .lane-top, .how-gen) { border: 1px solid var(--edge) !important; } .sx-page > :is(.tabs-line, .sx-tabs, .base-line) { border: 1px solid var(--edge) !important; } :is(.sx-strip, .bt-heads) > div + div { border-color: var(--edge); } :root:root .sx-page { gap: 7px; padding: 7px; } :root:root .sx-tile > header { border-bottom: 1px solid var(--line); }
+:where(:root) input:not([type=checkbox], [type=range]), :where(:root) select, :where(:root) .sx-ribbon .reset, :where(:root) .sx-ribbon fieldset button:not(.primary, .sx-tabs *) { background-color: var(--panel); border: 1px solid var(--box); border-radius: 0; } :where(:root) .sx-ribbon fieldset button:not(.primary, .sx-tabs *)[aria-pressed=true] { background: var(--tint); }
+:root:root .sx-ribbon:not(.bar):has(> fieldset) { flex-wrap: wrap; gap: 14px 6px; padding: 14px 7px 7px; background: var(--bg) !important; } :root:root .sx-ribbon:not(.bar):has(> fieldset):has(+ .sx-page) { padding-bottom: 0; }
+:root:root .sx-ribbon:not(.bar) > fieldset { padding: 13px 9px 8px !important; background: var(--panel); border: 1px solid var(--edge) !important; border-radius: 0; }
+:root:root .sx-ribbon:not(.bar) > fieldset > legend { top: -9px; left: 7px; right: auto; height: 18px; width: max-content; padding: 0 6px; background: linear-gradient(var(--bg) 50%, var(--panel) 50%) !important; font-size: 12.5px !important; white-space: nowrap; }
+
+/* Bars with six groups hold on one line. */
+.sx-ribbon:not(.bar) > fieldset:has(> .reset) { min-width: 84px; } @media (max-width: 1560px) { .sx-ribbon:not(.bar):has(> fieldset:nth-of-type(6)) select { width: 150px !important; } .sx-ribbon:not(.bar):has(> fieldset:nth-of-type(6)) select.thin, .sx-ribbon:not(.bar):has(> fieldset:nth-of-type(6)) fieldset:nth-of-type(n + 3) select { width: 54px !important; } }
+
+/* Settings fill their bar: each group and each field takes its part of the free room, no empty frame. */
+:root:root .sx-tile > header > h2::before { content: ''; display: inline-block; width: 3px; height: 12px; margin-right: 9px; vertical-align: -1px; background: var(--btn); }
+:root:root .sx-ribbon:not(.bar) > fieldset { flex: 1 0 auto; } :root:root .sx-ribbon:not(.bar) > fieldset > :is(label:not(.check), button, .chips) { flex: 1 1 auto; } :root:root .sx-ribbon:not(.bar) > fieldset > .lab:only-of-type { flex: 1 1 auto; } :root:root .sx-ribbon:not(.bar) > fieldset > :is(label:not(.check), .lab:only-of-type) > * { min-width: 100%; } :root:root .sx-ribbon:not(.bar) > fieldset > button { justify-content: center; } :root:root .sx-ribbon:not(.bar) > fieldset > .chips > button { flex: 1 1 auto; justify-content: center; }
+:root:root .sx-ribbon:not(.bar) > fieldset:has(> .reset) { flex: 0 1 auto; align-items: stretch; } :root:root .sx-ribbon:not(.bar) > fieldset > .reset.reset { height: auto; margin: 0; }
+:root:root .sx-ribbon:not(.bar) > fieldset > .sx-tabs.sx-tabs { flex: 1 1 auto; height: 31px; display: flex; gap: 6px; border: 0 !important; background: none !important; } :root:root .sx-ribbon:not(.bar) > fieldset > .sx-tabs.sx-tabs button { flex: 1 1 auto; margin: 0; padding: 0 10px !important; border: 1px solid var(--box); border-radius: 0; box-shadow: none !important; } :root:root .sx-ribbon:not(.bar) > fieldset > .sx-tabs.sx-tabs button[aria-selected=true] { background: var(--tint) !important; }
+:root:root .sx-tabs button:is([aria-selected=true], [aria-pressed=true]) { font-weight: 500; box-shadow: inset 0 -1px var(--mid) !important; }
+
+/* A bar with a choice more than usual takes two full lines, what to test first, its settings and the reset below. */
+.sx-ribbon:not(.bar):has(> fieldset:nth-of-type(2) > .primary):has(> fieldset:nth-of-type(6)) { flex-wrap: wrap; } .sx-ribbon:not(.bar):has(> fieldset:nth-of-type(2) > .primary):has(> fieldset:nth-of-type(6)) > fieldset:nth-of-type(-n + 2) { flex: 1 0 40%; } .sx-ribbon:not(.bar):has(> fieldset:nth-of-type(2) > .primary):has(> fieldset:nth-of-type(6)) > fieldset:nth-of-type(n + 3) { flex: 1 0 auto; }
+:root:root .sx-ribbon:not(.bar):has(> fieldset:nth-of-type(2) select):has(> fieldset:nth-of-type(6)) > fieldset:nth-of-type(-n + 2) { flex: 1 0 40%; }
+@media (max-width: 1400px) { :root:root .sx-ribbon:not(.bar):has(> fieldset:nth-of-type(5)) > fieldset:nth-of-type(-n + 2) { flex: 1 0 40%; } }
+:root:root .setline { margin: 7px 7px 0; background: var(--panel); border: 1px solid var(--edge); }
+:root:root .sx-ribbon:not(.bar):has(> fieldset):has(+ .setline) { padding-bottom: 0; }
+
+/* On white, the bar and its groups share the grey of the page, so that a title sits in its frame without a step of colour. */
+[data-theme=light] .sx-ribbon.sx-ribbon:not(.bar) > fieldset { background: var(--bg); } [data-theme=light] .sx-ribbon.sx-ribbon:not(.bar) > fieldset > legend { background: var(--bg) !important; }
+
+/* One gap of 7px between all sections. */
+:root:root .sx-inst > :is(.bt-heads, .tabs-line) { margin: 0 7px; } :root:root .sx-inst > .bt-heads + .tabs-line { margin-top: 7px; } :root:root .sx-inst > .tabs-line { border: 1px solid var(--edge) !important; } :root:root .seal { margin: 7px 7px 0; }
+[data-theme=light] .sx-ribbon.sx-ribbon:not(.bar) > fieldset button:is([aria-pressed=true], [aria-selected=true]):not(.primary) { background: var(--box) !important; color: var(--strong) !important; }

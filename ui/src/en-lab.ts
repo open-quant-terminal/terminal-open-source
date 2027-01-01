@@ -73,6 +73,7 @@ export const LAB: Record<string, string> = {
   "années entières": "full years",
   "trop peu pour conclure": "too few to conclude",
   "Heure de": "Time of",
+  "Lancer": "Run",
   "Cherche si une heure, un jour ou un mois revient assez souvent pour ne pas être un hasard. Aucune habitude ne garantit la suite.": "Looks for an hour, a day or a month that comes back often enough not to be luck. No habit guarantees what comes next.",
   "Cas": "Cases",
   "En hausse": "Up",

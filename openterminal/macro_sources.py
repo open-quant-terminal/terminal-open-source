@@ -74,12 +74,18 @@ def years(name: str) -> float:
 
 def curve(kind: str, cached) -> dict:
     """Every year since 2007. Past years never change and stay on disk."""
-    now = datetime.now(NEW_YORK).year
+    today = datetime.now(NEW_YORK)
+    now = today.year
 
     def one(year: int):
         def build():
             url = f"https://home.treasury.gov/resource-center/data-chart-center/interest-rates/daily-treasury-rates.csv/{year}/all"
-            raw = fetch(url, {"type": KINDS[kind], "field_tdr_date_value": year, "page": "", "_format": "csv"}).text
+            try:
+                raw = fetch(url, {"type": KINDS[kind], "field_tdr_date_value": year, "page": "", "_format": "csv"}).text
+            except ConnectionError as e:
+                if year == now and today.month == 1 and today.day < 8 and str(e).endswith("answered 404"):
+                    return {}  # the file of a new year appears with its first trading day
+                raise
             return {d: list(v.items()) for d, v in parse_curve(raw).items()} if raw.startswith("Date") else {}
         return cached(f"ust_{kind}_{year}" + ("" if year == now else "_full"), 2 if year == now else 24 * 60, build)
 

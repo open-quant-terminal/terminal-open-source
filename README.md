@@ -29,7 +29,15 @@ curl -fsSL https://github.com/open-quant-terminal/terminal-open-source/releases/
 
 Colle la ligne de ton système et laisse faire. Tu n'as ni Python ni mot de passe administrateur à prévoir, compte juste 700 Mo. Le terminal s'ouvre dans ton navigateur, et les premiers marchés gratuits arrivent en moins d'une minute avec une bonne connexion.
 
-Pour mettre à jour, désinstaller ou partir du code, tout est dans le [guide d'installation](docs/INSTALLATION.md).
+### Mettre à jour
+
+1. Ouvre ton terminal et clique sur le numéro de version, tout en bas à droite.
+2. Clique sur « Chercher une mise à jour », puis sur « Mettre à jour ».
+3. À la fin, clique sur « Redémarrer sur la nouvelle version ».
+
+Tes stratégies, ton journal, tes réglages et tes clés restent en place. Si le bouton ne marche pas, ferme le terminal et recolle la ligne d'installation de ton système, elle met aussi à jour.
+
+Pour désinstaller ou partir du code, tout est dans le [guide d'installation](docs/INSTALLATION.md).
 
 ## Ce que tu peux faire
 

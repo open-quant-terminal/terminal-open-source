@@ -264,7 +264,7 @@ export const DESK2: Record<string, string> = {
   "Le terminal n'est pas revenu. Rouvre-le depuis ton bureau.": "The terminal did not come back. Open it again from your desktop.",
   "Ton travail est rangé à part du programme. Une copie est faite avant chaque mise à jour, et l'ancienne version revient si la nouvelle ne démarre pas.": "Your work is stored apart from the program. A copy is made before each update, and the old version comes back if the new one does not start.",
   "Tu utilises le code du projet. Mets-le à jour avec git pull, tes modifications restent.": "You run the source code. Update it with git pull, your changes stay.",
-  "La recherche de mises à jour est coupée ou le projet n'est pas encore publié.": "The search for updates is off, or the project is not published yet.",
+  "Ce terminal tourne depuis le code du projet. Pour le mettre à jour, lance git pull dans son dossier, puis rouvre-le.": "This terminal runs from the source code. To update it, run git pull in its folder, then open it again.",
   "Le terminal redémarre…": "The terminal restarts…",
   "Copie enregistrée ici.": "Copy saved here.",
   "Redémarrer sur la nouvelle version": "Restart on the new version",

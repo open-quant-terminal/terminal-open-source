@@ -1,5 +1,5 @@
 import json
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
 import numpy as np
 import pytest
@@ -30,6 +30,30 @@ def test_treasury_file_follows_its_own_columns():
     got = macro_sources.parse_curve('Date,"1 Mo","1.5 Month","10 Yr"\n12/29/2026,4.34,4.43,5.07\n12/28/2026,4.30,,5.04\n')
     assert got["2026-12-29"] == {0.083333: 4.34, 0.125: 4.43, 10.0: 5.07}
     assert got["2026-12-28"] == {0.083333: 4.30, 10.0: 5.04}  # a hole stays a hole
+
+
+@pytest.mark.parametrize(("day", "code", "quiet"), [((1, 1), 404, True), ((1, 1), 500, False), ((3, 2), 404, False)])
+def test_the_treasury_file_of_a_new_year_may_not_exist_yet(monkeypatch, day, code, quiet):
+    class Clock(datetime):
+        @classmethod
+        def now(cls, tz=None):
+            return cls(2027, *day, 12, tzinfo=tz)
+
+    def fetch(url, params):
+        if "/2027/" in url:
+            raise ConnectionError(f"home.treasury.gov answered {code}")
+        return type("R", (), {"text": 'Date,"10 Yr"\n12/31/2026,5.21\n'})
+
+    def cached(name, hours, build):
+        try:
+            return {"at": "now", "data": build()}
+        except ConnectionError as e:
+            return {"at": "now", "data": None, "error": str(e)}
+
+    monkeypatch.setattr(macro_sources, "datetime", Clock)
+    monkeypatch.setattr(macro_sources, "fetch", fetch)
+    got = macro_sources.curve("nominal", cached)
+    assert got["data"] == {"2026-12-31": {10.0: 5.21}} and (got["error"] is None) == quiet
 
 
 def test_fed_file_leaves_missing_days_out():

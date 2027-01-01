@@ -23,7 +23,7 @@ export function Stage({ bars, series = [], display = NONE, at, deal, strips = []
     const n = bars.time.length, right = 62, top = 14, stripH = 15
     const lines = series.filter(s => how(display, s).draw !== 'hidden'), above = lines.filter(s => how(display, s).pane === 'price'), onPrice = above.filter(s => ['line', 'step', 'zone', 'dots'].includes(how(display, s).draw) && !how(display, s).at)
     const names = [...new Set(lines.map(s => s.name))], panes = [...new Set(lines.filter(s => how(display, s).pane === 'own').map(s => s.name))]
-    const hue = (s: Serie) => ink(display[s.name] ? colorOf(display[s.name], s.output, names.indexOf(s.name)) : INKS[0])
+    const hue = (s: Serie) => ink(display[s.name] ? colorOf(display[s.name], s.output, names.indexOf(s.name) + lines.filter(q => q.name === s.name && q.output === s.output).indexOf(s)) : INKS[0])
     const side = (s: Serie) => series.find(q => q.name === s.name && how(display, q).paints === s.output)?.values
     const foot = strips.length * stripH + 20, room = h - top - foot
     const paneH = panes.length ? Math.min(110, (room * 0.5) / panes.length) : 0, priceH = room - panes.length * (paneH + 10)

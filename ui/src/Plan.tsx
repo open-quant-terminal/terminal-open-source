@@ -32,7 +32,7 @@ export function Tune({ c, a, rules, book, chooser, tabs, left, pick }: { c: Ctx;
   const same = !!it && !!was && was.key === it.key && JSON.stringify([was.rules, was.goal, was.account.id]) === JSON.stringify([rules, aim, a.id])
   const stage = Math.max(0, STAGES.findIndex(s => s[0] === job.run?.stage))
   return <><div className="sx-ribbon">{chooser}<Source c={c} /><Group name="Ce que je veux"><div className="chips source">{(Object.keys(GOALS) as Goal[]).map(g => <button key={g} aria-pressed={aim === g} disabled={g !== 'money' && !!rules && !rules.targets.length} title={GOALS[g][1]} onClick={() => setGoal(g)}>{GOALS[g][0]}</button>)}</div></Group>
-      <button className="primary big-go" disabled={job.busy || !it || !rules || fit?.level === 'refuse'} onClick={() => start(false)}>{job.busy ? 'Calcul…' : 'Optimiser'}</button></div>{tabs}
+      <Group name="Lancer"><button className="primary big-go" disabled={job.busy || !it || !rules || fit?.level === 'refuse'} onClick={() => start(false)}>{job.busy ? 'Calcul…' : 'Optimiser'}</button></Group></div>{tabs}
     <div className="sx-page p-prop">{left}<div className="work"><Fit c={c} fit={fit} take={() => {}} />
       {job.busy ? <section className="sx-tile grow tuning"><h2>{`${was?.name}, ${was?.label}`}</h2><ol>{STAGES.map(([id, l], i) => <li key={id} className={i < stage ? 'ok' : i === stage ? 'now' : ''}><i>{i < stage ? '✓' : i + 1}</i>{l}</li>)}</ol><Bar value={job.share} /><button onClick={job.stop}>Arrêter</button></section>
       : !it && !r ? <Choose c={c} />

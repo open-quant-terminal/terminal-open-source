@@ -22,7 +22,15 @@ Le terminal s'ouvre tout seul dans ton navigateur. Les fois suivantes, double-cl
 
 ## Mettre à jour
 
-Quand une nouvelle version sort, le terminal te le dit et propose un bouton. Tu ne retélécharges rien toi-même et tu ne perds rien :
+1. Ouvre ton terminal et regarde tout en bas à droite. Le numéro de version est un bouton. Il affiche « Version … disponible » quand une nouvelle version existe.
+2. Clique dessus, puis sur « Mettre à jour ». Si ce bouton n'est pas là, clique d'abord sur « Chercher une mise à jour », car le terminal ne regarde tout seul qu'une fois par jour.
+3. Laisse-le travailler quelques minutes, puis clique sur « Redémarrer sur la nouvelle version ».
+
+Si ça ne marche pas, ferme le terminal et recolle la ligne d'installation de ton système. Elle installe la dernière version et garde ton travail.
+
+Si tu utilises le code du projet, lance `git pull` dans son dossier, puis rouvre le terminal.
+
+Tu ne perds rien :
 
 - ton travail (stratégies, journal, réglages, données, clés) est dans le dossier `.terminal-open-source` de ta session, le programme dans `TerminalOpenSource`. Une mise à jour ne touche que le second ;
 - une copie de ton travail est faite avant, dans `.terminal-open-source/backups`, sans les clés ni les prix ;
