@@ -26,7 +26,7 @@ Le terminal s'ouvre tout seul dans ton navigateur. Les fois suivantes, double-cl
 2. Clique dessus, puis sur « Mettre à jour ». Si ce bouton n'est pas là, clique d'abord sur « Chercher une mise à jour », car le terminal ne regarde tout seul qu'une fois par jour.
 3. Laisse-le travailler quelques minutes, puis clique sur « Redémarrer sur la nouvelle version ».
 
-Si ça ne marche pas, ferme le terminal et recolle la ligne d'installation de ton système. Elle installe la dernière version et garde ton travail.
+Si le terminal ne revient pas au bout d'une minute, ferme sa fenêtre et rouvre-le depuis ton bureau. En dernier recours, recolle la ligne d'installation de ton système. Elle installe la dernière version et garde ton travail.
 
 Si tu utilises le code du projet, lance `git pull` dans son dossier, puis rouvre le terminal.
 

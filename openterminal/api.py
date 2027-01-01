@@ -4,6 +4,7 @@ from __future__ import annotations
 import argparse
 import json
 import math
+import os
 import sys
 import threading
 import time
@@ -1382,6 +1383,20 @@ def _answers(url: str) -> bool:
         return False
 
 
+def _leave(code: int, followers: list, wait: float = 5) -> None:
+    """Ends the program now. A plain exit would wait for every file still queued in a download: half an hour on the first day, with the new version stuck behind it."""
+    for halt in list(_stops.values()):
+        halt.set()
+    end = time.monotonic() + wait  # what is being written gets the time to finish
+    for t in followers:
+        t.join(max(0, end - time.monotonic()))
+    while _stops and time.monotonic() < end:
+        time.sleep(0.05)
+    sys.stdout.flush()
+    sys.stderr.flush()
+    os._exit(code)
+
+
 def _proven(server) -> None:
     """A new version is kept once it answers."""
     while not server.started:
@@ -1420,9 +1435,10 @@ def main() -> None:
         gather_free()
     broker.disarm_all()
     stop = threading.Event()
-    threading.Thread(target=paper.follow, args=(stop, broker.tick), daemon=True, name="live").start()
-    threading.Thread(target=alerts.follow, args=(stop,), daemon=True, name="alerts").start()
-    server = app.state.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning"))
+    followers = [threading.Thread(target=paper.follow, args=(stop, broker.tick), daemon=True, name="live"), threading.Thread(target=alerts.follow, args=(stop,), daemon=True, name="alerts")]
+    for t in followers:
+        t.start()
+    server = app.state.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning", timeout_graceful_shutdown=5))
     threading.Thread(target=_proven, args=(server,), daemon=True, name="proven").start()
     if a.window:
         try:
@@ -1445,7 +1461,7 @@ def main() -> None:
         server.run()
     stop.set()
     if getattr(app.state, "restart", False):
-        raise SystemExit(update.RESTART)
+        _leave(update.RESTART, followers)
 
 
 if __name__ == "__main__":

@@ -37,7 +37,7 @@ Paste the line for your system and let it work. You don't need Python or an admi
 2. Click "Look for an update", then "Update".
 3. At the end, click "Restart on the new version".
 
-Your strategies, journal, settings and keys stay in place. If the button doesn't work, close the terminal and paste the install line for your system again, it updates too.
+Your strategies, journal, settings and keys stay in place. If the terminal doesn't come back within a minute, close its window and open it again from your desktop. As a last resort, paste the install line for your system again, it updates too.
 
 ## What you can do
 

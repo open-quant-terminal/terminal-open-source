@@ -35,7 +35,7 @@ Colle la ligne de ton système et laisse faire. Tu n'as ni Python ni mot de pass
 2. Clique sur « Chercher une mise à jour », puis sur « Mettre à jour ».
 3. À la fin, clique sur « Redémarrer sur la nouvelle version ».
 
-Tes stratégies, ton journal, tes réglages et tes clés restent en place. Si le bouton ne marche pas, ferme le terminal et recolle la ligne d'installation de ton système, elle met aussi à jour.
+Tes stratégies, ton journal, tes réglages et tes clés restent en place. Si le terminal ne revient pas au bout d'une minute, ferme sa fenêtre et rouvre-le depuis ton bureau. En dernier recours, recolle la ligne d'installation de ton système, elle met aussi à jour.
 
 Pour désinstaller ou partir du code, tout est dans le [guide d'installation](docs/INSTALLATION.md).
 

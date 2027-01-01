@@ -1,6 +1,7 @@
 """New versions: nothing of the user is lost, nothing is installed that was not published, and a bad version leaves the good one in place."""
 import hashlib
 import json
+import subprocess
 import sys
 import zipfile
 
@@ -124,3 +125,23 @@ def test_a_damaged_keys_file_does_not_stop_the_terminal(tmp_path, monkeypatch):
     monkeypatch.delenv("FRED_API_KEY", raising=False)
     connectors.set_key("FRED_API_KEY", "new")
     assert common.get_key("FRED_API_KEY") == "new" and (tmp_path / "keys.damaged").read_text("utf-8") == "{half"
+
+
+def test_a_restart_does_not_wait_for_a_download():
+    """The first day, hundreds of files are queued: the new version must open at once."""
+    code = """
+import time
+from concurrent.futures import ThreadPoolExecutor
+from openterminal import api, update
+def work(tell):
+    with ThreadPoolExecutor(2) as pool:
+        for i in range(40):
+            pool.submit(time.sleep, 2)
+api.submit("gather", 1, work, apart=True)
+time.sleep(0.3)
+print("left", flush=True)
+api._leave(update.RESTART, [], wait=1)
+"""
+    with subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True) as p:
+        assert p.stdout.readline().strip() == "left"
+        assert p.wait(timeout=15) == update.RESTART
