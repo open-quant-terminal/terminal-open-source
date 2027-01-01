@@ -3,7 +3,9 @@ import hashlib
 import json
 import subprocess
 import sys
+import threading
 import zipfile
+from types import SimpleNamespace
 
 import pytest
 
@@ -145,3 +147,16 @@ api._leave(update.RESTART, [], wait=1)
     with subprocess.Popen([sys.executable, "-c", code], stdout=subprocess.PIPE, text=True) as p:
         assert p.stdout.readline().strip() == "left"
         assert p.wait(timeout=15) == update.RESTART
+
+
+def test_the_watch_on_the_start_ends_with_the_program():
+    """A server that never started: the watch must not go on for ever beside the rest."""
+    from openterminal import api
+    server, stop = SimpleNamespace(started=False, should_exit=False), threading.Event()
+    t = threading.Thread(target=api._proven, args=(server, stop), daemon=True)
+    t.start()
+    t.join(0.3)
+    assert t.is_alive()
+    stop.set()
+    t.join(5)
+    assert not t.is_alive()

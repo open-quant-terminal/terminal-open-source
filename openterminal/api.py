@@ -1397,12 +1397,11 @@ def _leave(code: int, followers: list, wait: float = 5) -> None:
     os._exit(code)
 
 
-def _proven(server) -> None:
+def _proven(server, stop: threading.Event) -> None:
     """A new version is kept once it answers."""
     while not server.started:
-        if server.should_exit:
+        if server.should_exit or stop.wait(0.1):
             return
-        time.sleep(0.1)
     update.started()
 
 
@@ -1439,7 +1438,7 @@ def main() -> None:
     for t in followers:
         t.start()
     server = app.state.server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=a.port, log_level="warning", timeout_graceful_shutdown=5))
-    threading.Thread(target=_proven, args=(server,), daemon=True, name="proven").start()
+    threading.Thread(target=_proven, args=(server, stop), daemon=True, name="proven").start()
     if a.window:
         try:
             import webview
