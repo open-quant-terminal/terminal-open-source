@@ -4,19 +4,20 @@ from __future__ import annotations
 import numpy as np
 from numba import njit
 
+from . import rules
 from .display import describe
 from .engine import REASONS, Account, Costs, Result, paid
 from .indicators import CATALOG, Cache
-from .strategy import SIDES, _all, _operand, run, signals
+from .strategy import _all, _operand, run, signals
 
 
 @njit(cache=True)
 def last_bar(high, low, leave, side, why):
     """Highest and lowest price counted on the bar that closed a trade. Closed on a signal, it left at the open; on its stop, nothing worse and no gain is sure.
-    On its target, what the bar did against it counts, since it may have come first; at the end of the prices, the whole bar was lived."""
+    On its target, what the bar did against it counts, since it may have come first; at the end of the prices or of its hours, the whole bar was lived."""
     if why == 2:
         return (leave, min(low, leave)) if side > 0 else (max(high, leave), leave)
-    return (max(high, leave), min(low, leave)) if why == 3 else (leave, leave)
+    return (max(high, leave), min(low, leave)) if why in (3, 4) else (leave, leave)
 
 
 def excursions(cache: Cache, t: np.ndarray) -> tuple[float, float]:
@@ -60,16 +61,14 @@ def overview(result: Result, cache: Cache, stop: np.ndarray) -> list[dict]:
 
 def _uses(spec: dict) -> list[dict]:
     seen: dict[str, dict] = {}
-    for side in SIDES:
-        for c in spec.get(side) or []:
-            for x in (c["a"], c["b"]):
-                if isinstance(x, dict):
-                    seen.setdefault(x["ind"] + str(sorted((x.get("p") or {}).items())), x)
+    for x in rules.indicators(spec):
+        if not x.get("tf"):  # a line of another timeframe has not the same bars
+            seen.setdefault(x["ind"] + str(sorted((x.get("p") or {}).items())), x)
     return list(seen.values())
 
 
 def explain(spec: dict, cache: Cache, k: int, costs: Costs = Costs(), account: Account = Account(), before: int = 70, after: int = 25) -> dict:
-    target, stop, goal = signals(spec, cache)
+    target, stop, goal, _ = signals(spec, cache)
     res = run(spec, cache, costs, account)
     if not 0 <= k < len(res.trades):
         raise KeyError("unknown trade")
@@ -82,7 +81,7 @@ def explain(spec: dict, cache: Cache, k: int, costs: Costs = Costs(), account: A
     name = "long" if side > 0 else "short"
 
     def rows(which: str, at: int):
-        return [{"cond": c, "a": float(_operand(c["a"], cache)[at]), "b": float(_operand(c["b"], cache)[at]), "ok": bool(_all([c], cache)[at]),
+        return [{"cond": c, **{k: float(_operand(c[k], cache)[at]) if k in c else None for k in ("a", "b")}, "ok": bool(_all([c], cache)[at]),
                  "strip": _all([c], cache)[a:b].tolist()} for c in spec.get(which) or []]
 
     df = cache.df.iloc[a:b]

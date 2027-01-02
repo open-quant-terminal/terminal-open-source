@@ -89,8 +89,8 @@ def thin(v: np.ndarray, n: int = 120) -> list[float]:
 
 def random_dates(spec: dict, cache: Cache, costs: Costs, account: Account, paths: int, seed: int = 0):
     """Yields the total return of the same positions placed at random dates. Same draws as robust.random_entries, one value at a time."""
-    target, sl, tp = signals(spec, cache)
-    done = backtest(cache.df, target, sl, tp, costs, account)
+    target, *s = signals(spec, cache)
+    done = backtest(cache.df, target, *s, costs, account)
     way, first = np.sign(target), done.trades[:, 0].astype(int) - 1
     change = np.r_[np.flatnonzero(way[1:] != way[:-1]) + 1, len(way)]
     hold = np.minimum(change[np.searchsorted(change, first, side="right")], np.r_[first[1:], len(way)]) - first
@@ -102,7 +102,7 @@ def random_dates(spec: dict, cache: Cache, costs: Costs, account: Account, paths
         n[::2], n[1::2], v[1::2] = np.diff(np.r_[0, np.sort(rng.integers(0, idle + 1, len(hold))), idle]), hold[order], side[order]
         want = np.repeat(v, n)
         want[(np.cumsum(n) - n)[1::2]] *= 2
-        yield backtest(cache.df, want, sl, tp, costs, account).metrics["total_return"]
+        yield backtest(cache.df, want, *s, costs, account).metrics["total_return"]
 
 
 def noisy(cache: Cache, rng: np.random.Generator, size: float = NOISE) -> Cache:
@@ -190,7 +190,7 @@ class Court:
         return double, 0.0, "share", _state(double > 0, one > 0), say(why, r=double), {"kind": "line", "x": list(TIMES), "y": y, "mark_x": 2.0, "mark_y": 0.0, "unit": "share"}
 
     def delay(self):
-        late = [np.r_[np.zeros(1, x.dtype), x[:-1]] for x in signals(self.spec, self.cache)]
+        late = [np.concatenate([np.zeros((1, *x.shape[1:]), x.dtype), x[:-1]]) for x in signals(self.spec, self.cache)]
         r = backtest(self.cache.df, *late, self.costs, self.account)
         v = r.metrics["total_return"]
         kept = v / self.net if self.net > 0 else None

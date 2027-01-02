@@ -19,7 +19,8 @@ from .connectors import CONNECTORS, SourceLimit
 from .data import TIMEFRAMES, home, load, names, normalize, rescale, safe_name, save, swap
 from .engine import Account, Costs, Result, backtest
 from .indicators import CATALOG, Cache
-from .strategy import SIDES, _all, _operand, signals, validate
+from .rules import holds, within
+from .strategy import SIDES, _all, signals, validate
 
 _lock = threading.Lock()
 _busy: dict[str, threading.Lock] = {}
@@ -197,10 +198,10 @@ def account(session: dict, bars: pd.DataFrame) -> tuple[Result, int, tuple, Cach
     """The account of a session, its first bar, its signals and its indicators. Signals before the start only warm up the indicators; none of them is traded."""
     first = int((bars["timestamp"] >= pd.Timestamp(session["start"])).to_numpy().argmax())
     cache = Cache(bars)
-    target, sl, tp = signals(session["spec"], cache)
+    target, sl, tp, more = signals(session["spec"], cache)
     target = target.copy()
     target[:first + bool(session.get("waits"))] = 0  # the bar being formed when it was opened has already left its open behind
-    return backtest(bars, target, sl, tp, *_money(session)), first, (target, sl, tp), cache
+    return backtest(bars, target, sl, tp, more, *_money(session)), first, (target, sl, tp), cache
 
 
 def positions(res: Result, sl, tp) -> list[dict]:
@@ -235,8 +236,8 @@ def decision(session: dict, bars: pd.DataFrame, res: Result, sigs: tuple, cache:
         conds = spec.get(side) or []
         if conds:
             hits = [bool(_all([c], cache)[i]) for c in conds]
-            timed = [any(isinstance(x, dict) and CATALOG[x["ind"]].group == "Time" for x in (c["a"], c["b"])) for c in conds]
-            blind = any(np.isnan(_operand(x, cache)[i]) for c in conds for x in (c["a"], c["b"]))
+            timed = [any(isinstance(x, dict) and "ind" in x and CATALOG[x["ind"]].group == "Time" for x in within(c)) for c in conds]
+            blind = any(not holds(c, cache)[1][i] for c in conds)
             met.append({"side": side, "met": sum(hits), "of": len(hits), "hours": not all(hits) and all(h or t for h, t in zip(hits, timed, strict=True)), "blind": blind})
     if res.equity[i] <= 0:
         why = "ruined"
@@ -246,7 +247,7 @@ def decision(session: dict, bars: pd.DataFrame, res: Result, sigs: tuple, cache:
         why = "in_position"
     elif want:
         last = res.trades[-1] if len(res.trades) and not now else None
-        since = target[int(last[1]):] if last is not None and int(last[7]) in (1, 2) else None
+        since = target[int(last[1]):] if last is not None and int(last[7]) in (1, 2, 4, 5) else None
         stuck = since is not None and int(last[2]) == want and not ((np.sign(since) != want) | (np.abs(since) == 2)).any()
         why = "wait_new" if stuck else "no_stop" if sl is not None and np.isnan(sl[i]) else "enter_long" if want > 0 else "enter_short"
     elif now:

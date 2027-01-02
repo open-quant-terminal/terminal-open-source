@@ -12,7 +12,7 @@ FLAT = (100, 101, 99, 100)
 
 def go(rows, target, sl=0.0, tp=0.0, costs=FREE, **acc):
     n = len(rows)
-    return backtest(make_bars(rows), np.array(target), np.full(n, float(sl)), np.full(n, float(tp)), costs, Account(cash=1000, **acc))
+    return backtest(make_bars(rows), np.array(target), np.full(n, float(sl)), np.full(n, float(tp)), None, costs, Account(cash=1000, **acc))
 
 
 def test_executes_at_next_open():
@@ -104,7 +104,7 @@ def test_pure_luck_earns_nothing(side):
         bars = pd.DataFrame({"timestamp": pd.date_range("2020", periods=3000, freq="1h", tz="UTC"), "open": x[:-1:40], "high": np.maximum(inside.max(1), close),
                              "low": np.minimum(inside.min(1), close), "close": close, "volume": 1.0})
         room = close * 0.004
-        t = backtest(bars, np.full(3000, 2 * side), room, room * 1.5, Costs(0, 0, 0)).trades
+        t = backtest(bars, np.full(3000, 2 * side), room, room * 1.5, None, Costs(0, 0, 0)).trades
         t = t[(t[:, 7] == 1) | (t[:, 7] == 2)]
         hits += list(t[:, 7] == 2)
         gains += list((t[:, 4] - t[:, 3]) * side / (t[:, 3] * 0.004))
@@ -131,5 +131,5 @@ def test_an_emptied_account_loses_all_and_never_looks_good():
 def test_time_in_the_market_counts_trades_closed_in_their_bar():
     n = 50
     df = pd.DataFrame({"timestamp": pd.date_range("2024-01-01", periods=n, freq="1h", tz="UTC"), "open": 100., "high": 101., "low": 99., "close": 100., "volume": 1.})
-    r = backtest(df, np.full(n, 2), np.full(n, .5), np.full(n, .5), Costs(0, 0, 0))
+    r = backtest(df, np.full(n, 2), np.full(n, .5), np.full(n, .5), None, Costs(0, 0, 0))
     assert len(r.trades) == n - 1 and r.metrics["exposure"] == pytest.approx(1 - 1 / n)

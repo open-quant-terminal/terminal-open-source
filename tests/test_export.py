@@ -37,6 +37,12 @@ PERIODS = spec(cond("close", "cross_up", ind("WEEKOPEN")), cond("close", ">", in
                short=[cond("close", "cross_down", ind("WEEKVWAP"))], out=[cond("close", "cross_down", ind("PREVWEEK", 2))], sl=3)
 
 
+FORMULAS = spec({"any": [cond({"calc": "sub", "x": ["hl2", {"calc": "sma", "x": ["close"], "n": 12}], "lag": 1}, "cross_up", 0),
+                         cond("close", ">=", {"calc": "add", "x": [{"calc": "highest", "x": ["high"], "n": 15, "lag": 1}, {"calc": "mul", "x": [ind("ATR"), .2]}]})], "within": 2},
+                cond({"calc": "since", "when": [cond("close", "cross_up", ind("SMA", timeperiod=9))]}, "<=", 15), cond({"calc": "div", "x": ["close", {"calc": "wma", "x": ["low"], "n": 7}]}, ">", 1),
+                short=[{"all": [cond({"calc": "change", "x": ["close"], "n": 3}, "<", 0), cond({"calc": "value", "when": [cond(ind("RSI"), ">", 55)], "x": ["low"]}, ">", "close")]}])
+
+
 def bare(r):
     return [(int(t[0]), int(t[1]), int(t[2]), float(t[3]), float(t[4]), ("signal", "stop", "target", "end")[int(t[7])]) for t in r.trades]
 
@@ -113,7 +119,7 @@ def test_exported_python_runs_alone_and_gives_the_same_trades(tmp_path):
     assert seen > 100
 
 
-@pytest.mark.parametrize("s", [CROSS, MIXED, BANDS, PERIODS])
+@pytest.mark.parametrize("s", [CROSS, MIXED, BANDS, PERIODS, FORMULAS])
 def test_pine_text_gives_the_same_trades(s):
     df = demo("PINE", "1h", 2400 if s is PERIODS else 1200)
     mine = bare(run(s, Cache(df), FREE))
@@ -123,7 +129,7 @@ def test_pine_text_gives_the_same_trades(s):
 
 @pytest.mark.skipif(not compiler(), reason="no C++ compiler")
 @pytest.mark.parametrize("target", ["mql5", "ninjascript"])
-@pytest.mark.parametrize("s", [MIXED, PERIODS])
+@pytest.mark.parametrize("s", [MIXED, PERIODS, FORMULAS])
 def test_robots_give_the_same_trades_and_send_nothing_by_default(s, target, tmp_path):
     df = demo("ROBOT", "1h", 3600 if s is PERIODS else 1200)
     df = df[df["timestamp"].dt.day_of_week < 5].reset_index(drop=True)  # closed at the weekend, when the clock of the server changes
@@ -145,6 +151,11 @@ def test_what_cannot_be_said_exactly_is_refused_by_name():
     for name in sorted(python_target.REFUSED):
         with pytest.raises(ValueError, match=name):
             export(spec(cond(ind(name), ">", 0)), "python", 60)
+    for more, name in (({"sl_atr": 1, "exits": {"trail": {"kind": "r", "v": 1}}}, "stop suiveur"), ({"hours": {"from": "09:00", "to": "12:00"}}, "horaires"),
+                       ({"long": [cond({"price": "close", "tf": "1d"}, ">", 1)]}, "autre unité")):
+        for target in TARGETS:
+            with pytest.raises(ValueError, match=name):
+                export({**CROSS, **more}, target, 60)
     with pytest.raises(ValueError, match="7 minutes"):
         export(CROSS, "pine", 7)
     with pytest.raises(ValueError, match="Export inconnu"):

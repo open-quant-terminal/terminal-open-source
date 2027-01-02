@@ -1,9 +1,18 @@
 import { reason } from './errors'
 import { lang, tr } from './lang'
 
-export type Operand = number | string | { ind: string; p?: Record<string, number>; out?: number; lag?: number }
-export type Cond = { a: Operand; op: string; b: Operand; within?: number }
-export type Spec = { id?: string; name: string; family: string; long: Cond[]; short: Cond[]; exit_long?: Cond[]; exit_short?: Cond[]; sl_atr: number; tp_atr: number; atr: number }
+export type Reading = { ind: string; p?: Record<string, number>; out?: number; lag?: number; tf?: string }
+export type Past = { price: string; lag?: number; tf?: string }
+export type Formula = { calc: string; x?: Operand[]; n?: number; when?: Cond[]; lag?: number }
+export type Operand = number | string | Reading | Past | Formula
+/** A comparison, or a group of them. */
+export type Plain = { a: Operand; op: string; b: Operand; within?: number }
+export type Cond = Plain | { any: Cond[]; within?: number } | { all: Cond[]; within?: number } | { not: Cond; within?: number }
+export type Size = { kind: string; v: number }
+export type Level = { kind: 'level'; long?: Operand; short?: Operand; follow?: boolean }
+export type Exits = { stop?: Size | Level; target?: Size | Level; trail?: Size & { start?: number }; breakeven?: Size; partials?: (Size & { share: number })[]; bars?: number }
+export type Hours = { from: string; to: string; zone?: string; days?: number[]; flat?: boolean }
+export type Spec = { id?: string; name: string; family: string; long: Cond[]; short: Cond[]; exit_long?: Cond[]; exit_short?: Cond[]; sl_atr: number; tp_atr: number; atr: number; exits?: Exits; hours?: Hours; limits?: { day?: number; wait?: number } }
 export type Quality = { bars: number; start: string; end: string; step_seconds: number; gaps: number; longest_gap_hours: number; flat_bars: number; repaired?: number; suspicious_spikes: number; zero_volume_bars: number }
 export type Bars = { name: string; quality: Quality; time: number[]; open: number[]; high: number[]; low: number[]; close: number[]; volume: number[] }
 /** How the chart draws one output: see openterminal/display.py. */
@@ -37,7 +46,7 @@ export async function follow<T>(id: string, tick: (r: Run) => void): Promise<T> 
     const j = await api<Run & { result: T; error: string }>('/jobs/' + id)
     tick(j)
     if (j.state === 'done') return j.result
-    if (j.state === 'failed') throw new Error(j.error)
+    if (j.state === 'failed') throw new Error(reason(j.error))
     if (j.state === 'cancelled') throw new Error('')
     await new Promise(r => setTimeout(r, 250))
   }
@@ -55,8 +64,47 @@ export { day } from './clock'
 /** Output names by indicator, filled with the catalogue: a rule then names the line it reads. */
 export const OUTPUTS: Record<string, string[]> = {}
 const line = (ind: string, out: number) => { const o = OUTPUTS[ind]; if ((o?.length ?? 1) < 2) return ''; const s = o[out].toLowerCase().replace(ind.toLowerCase(), ''); return s ? ' ' + s : '' }
-const PRICE: Record<string, string> = { close: 'clôture', open: 'ouverture', high: 'plus haut', low: 'plus bas', volume: 'volume' }
-const show = (x: Operand): string => typeof x === 'object'
-  ? `${x.ind}${x.p ? `(${Object.values(x.p).join(', ')})` : ''}${line(x.ind, x.out ?? 0)}${x.lag ? lang === 'fr' ? ` il y a ${x.lag} bougie${x.lag > 1 ? 's' : ''}` : ` ${x.lag} bar${x.lag > 1 ? 's' : ''} ago` : ''}` : typeof x === 'string' && PRICE[x] ? tr(PRICE[x]) : String(x)
-const OPS: Record<string, string> = { cross_up: 'croise au-dessus de', cross_down: 'croise en dessous de' }
-export const rule = (c: Cond) => `${show(c.a)} ${OPS[c.op] ? tr(OPS[c.op]) : c.op} ${show(c.b)}${(c.within ?? 1) > 1 ? ` (${tr('dans les')} ${c.within} ${tr('dernières bougies')})` : ''}`
+const PRICE: Record<string, string> = { close: 'clôture', open: 'ouverture', high: 'plus haut', low: 'plus bas', volume: 'volume', hl2: 'milieu haut-bas', hlc3: 'moyenne haut-bas-clôture', ohlc4: 'moyenne des 4 prix' }
+const FR = lang === 'fr', ago = (n?: number, tf?: string) => !n ? '' : FR ? ` il y a ${n} bougie${n > 1 ? 's' : ''}${tf ? ` ${tf}` : ''}` : ` ${n} ${tf ? `${tf} ` : ''}bar${n > 1 ? 's' : ''} ago`
+const on = (tf?: string) => tf ? FR ? ` en ${tf}` : ` on ${tf}` : ''
+const SIGN: Record<string, string> = { add: ' + ', sub: ' − ', mul: ' × ', div: ' ÷ ' }
+const CALC: Record<string, [string, string]> = { min: ['le plus petit de', 'the lowest of'], max: ['le plus grand de', 'the highest of'], abs: ['valeur absolue de', 'absolute value of'], neg: ['moins', 'minus'], sqrt: ['racine de', 'square root of'], log: ['logarithme de', 'logarithm of'], sign: ['signe de', 'sign of'], floor: ['partie entière de', 'whole part of'],
+  sma: ['moyenne', 'average'], ema: ['moyenne exponentielle', 'exponential average'], rma: ['moyenne de Wilder', 'Wilder average'], wma: ['moyenne pondérée', 'weighted average'], sum: ['somme', 'sum'], highest: ['plus haut', 'highest'], lowest: ['plus bas', 'lowest'], stdev: ['écart-type', 'standard deviation'], change: ['variation', 'change'], rank: ['rang', 'rank'] }
+/** A value said in words, whatever its depth. */
+export const show = (x: Operand): string => {
+  if (typeof x !== 'object') return typeof x === 'string' && PRICE[x] ? tr(PRICE[x]) : String(x)
+  if ('price' in x) return show(x.price) + on(x.tf) + ago(x.lag, x.tf)
+  if ('ind' in x) return `${x.ind}${x.p ? `(${Object.values(x.p).join(', ')})` : ''}${line(x.ind, x.out ?? 0)}${on(x.tf)}${ago(x.lag, x.tf)}`
+  const v = (x.x ?? []).map(show), name = CALC[x.calc]?.[FR ? 0 : 1] ?? x.calc, when = (x.when ?? []).map(rule).join(FR ? ' et ' : ' and ')
+  const said = x.calc === 'highest' && x.x?.[0] === 'high' || x.calc === 'lowest' && x.x?.[0] === 'low' ? FR ? `${name} des ${x.n} bougies` : `${name} ${v[0]} of ${x.n} bars` : SIGN[x.calc] ? `(${v.join(SIGN[x.calc])})` : x.calc === 'if' ? FR ? `(${v[0]} si ${when}, sinon ${v[1]})` : `(${v[0]} if ${when}, else ${v[1]})`
+    : x.calc === 'value' ? FR ? `${v[0]} au dernier moment où ${when}` : `${v[0]} the last time ${when}` : x.calc === 'since' ? FR ? `bougies depuis que ${when}` : `bars since ${when}`
+    : x.calc === 'count' ? FR ? `nombre de fois sur ${x.n} bougies où ${when}` : `times over ${x.n} bars that ${when}` : x.n ? FR ? `${name} (${v[0]}) sur ${x.n} bougies` : `${name} ${v[0]} over ${x.n} bars` : `${name} ${v.join(', ')}`
+  return said + ago(x.lag)
+}
+const OPS: Record<string, string> = { cross_up: 'croise au-dessus de', cross_down: 'croise en dessous de', '>=': '≥', '<=': '≤', '==': '=', '!=': '≠' }
+export const plain = (c: Cond): c is Plain => 'op' in c
+export const rule = (c: Cond): string => ('any' in c ? `(${c.any.map(rule).join(FR ? ' ou ' : ' or ')})` : 'all' in c ? `(${c.all.map(rule).join(FR ? ' et ' : ' and ')})` : 'not' in c ? `${FR ? 'pas' : 'not'} (${rule(c.not)})`
+  : `${show(c.a)} ${OPS[c.op] ? tr(OPS[c.op]) : c.op} ${show(c.b)}`) + ((c.within ?? 1) > 1 ? ` (${tr('dans les')} ${c.within} ${tr('dernières bougies')})` : '')
+/** Every comparison of a list, those of the groups included. */
+export const flat = (l: Cond[] = []): Plain[] => l.flatMap(c => 'any' in c ? flat(c.any) : 'all' in c ? flat(c.all) : 'not' in c ? flat([c.not]) : [c])
+/** Is the size of a position taken from the risk? */
+export const hasStop = (s?: Spec | null) => !!s && (s.sl_atr > 0 || !!s.exits?.stop || !!s.exits?.trail && !s.exits.trail.start)
+
+const far = (x: Size | Level): string => 'v' in x ? `${+x.v.toFixed(4)}${x.kind === 'percent' ? '%' : x.kind === 'r' ? ' R' : x.kind === 'atr' ? ' ATR' : ` ${tr('points')}`}`
+  : [x.long !== undefined && `${FR ? 'achat' : 'buy'} ${show(x.long)}`, x.short !== undefined && `${FR ? 'vente' : 'sell'} ${show(x.short)}`].filter(Boolean).join(', ')
+const DAYS = FR ? ['lun', 'mar', 'mer', 'jeu', 'ven', 'sam', 'dim'] : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+/** How a strategy leaves, and when it may trade, in words. */
+export function protection(s: Spec): string[] {
+  const e = s.exits ?? {}, h = s.hours, out: string[] = []
+  const stop = e.stop ?? (s.sl_atr ? { kind: 'atr', v: s.sl_atr } : undefined), goal = e.target ?? (s.tp_atr ? { kind: 'atr', v: s.tp_atr } : undefined)
+  out.push(stop ? `${tr('stop à')} ${far(stop)}${'follow' in stop && stop.follow ? `, ${tr('déplacé à chaque bougie')}` : ''}` : e.trail && !e.trail.start ? '' : tr('aucun stop'))
+  if (e.trail) out.push(`${tr('stop suiveur à')} ${far(e.trail)}${e.trail.start ? `${FR ? ', dès' : ', from'} ${far({ kind: e.trail.kind, v: e.trail.start })} ${FR ? 'de gain' : 'of profit'}` : ''}`)
+  if (e.breakeven) out.push(`${tr("stop ramené à l'entrée après")} ${far(e.breakeven)}`)
+  for (const p of e.partials ?? []) out.push(FR ? `${Math.round(p.share * 100)}% fermés à ${far(p)}` : `${Math.round(p.share * 100)}% closed at ${far(p)}`)
+  out.push(goal ? `${tr('objectif à')} ${far(goal)}` : tr('aucun objectif'))
+  if (e.bars) out.push(FR ? `sortie après ${e.bars} bougies` : `out after ${e.bars} bars`)
+  if (h) out.push(`${FR ? `de ${h.from} à ${h.to}` : `${h.from} to ${h.to}`} (${(h.zone ?? 'UTC').split('/').pop()!.replace('_', ' ')})${h.days?.length ? `, ${h.days.map(d => DAYS[d]).join(' ')}` : ''}${h.flat ? FR ? ', tout est fermé à la fin' : ', all closed at the end' : ''}`)
+  if (s.limits?.day) out.push(FR ? `${s.limits.day} trade${s.limits.day > 1 ? 's' : ''} par jour au plus` : `${s.limits.day} trade${s.limits.day > 1 ? 's' : ''} a day at most`)
+  if (s.limits?.wait) out.push(FR ? `${s.limits.wait} bougies d'attente après un trade` : `${s.limits.wait} bars to wait after a trade`)
+  return out.filter(Boolean)
+}

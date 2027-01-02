@@ -10,6 +10,7 @@ from .engine import REASONS, Account, Costs, Result, backtest, paid
 from .indicators import Cache
 from .introspect import excursions_all
 from .robust import slice_of
+from .rules import has_stop
 from .strategy import signals
 
 
@@ -66,9 +67,9 @@ def split_at(cache: Cache, start: str | None = None, end: str | None = None, uns
 def tested(spec: dict, cache: Cache, costs: Costs, account: Account, a: int, b: int) -> tuple[Result, Cache, np.ndarray, np.ndarray]:
     """The backtest on bars a to b, the bars it read, and the size of one R for each trade: its stop, or one percent of the entry price."""
     # Indicators read the bars before the period too: they are ready on its first day.
-    target, stop, goal = (x[a:b] for x in signals(spec, cache))
+    target, stop, goal, more = (x[a:b] for x in signals(spec, cache))
     cut = Cache(cache.df.iloc[a:b].reset_index(drop=True))
-    res = backtest(cut.df, target, stop, goal, costs, account)
+    res = backtest(cut.df, target, stop, goal, more, costs, account)
     t = res.trades
     d = stop[np.maximum(t[:, 0].astype(int) - 1, 0)]
     return res, cut, np.where(d > 0, d, t[:, 3] / 100), d
@@ -108,7 +109,7 @@ def full(spec: dict, cache: Cache, costs: Costs = Costs(), account: Account = Ac
     opened, closed = ([x.isoformat() for x in when[t[skip:, i].astype(int)]] for i in (0, 1))
     return {
         "metrics": res.metrics, "start": when[0].isoformat(), "end": when[-1].isoformat(), "bars": len(eq), "split": split, "first": ts.iloc[0].isoformat(), "last": ts.iloc[-1].isoformat(),
-        "stop": bool(spec.get("sl_atr")),
+        "stop": has_stop(spec),
         "time": (res.timestamps.iloc[at].astype("int64") // 10**9).tolist(), "equity": eq[at], "hold": hold[at], "drawdown": fall[at],
         "hold_return": float(hold[-1] / account.cash - 1), "hold_drawdown": float((hold / np.maximum.accumulate(hold) - 1).min()),
         "longest_under_days": float((when[min(under[k] + flat[k], len(eq) - 1)] - when[under[k]]).total_seconds() / 86400), "fees": float(fees.sum()),

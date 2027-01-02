@@ -208,9 +208,9 @@ def test_a_session_reads_each_closed_bar_once_and_trades(monkeypatch):
     assert len(v["trades"]) > 5 and {x["reason"] for x in v["trades"]} >= {"stop", "target"}
     # the same rules on the same bars, computed apart
     c = Cache(b)
-    target, sl, tp = signals(SPEC, c)
+    target, sl, tp, more = signals(SPEC, c)
     target = np.where(b["timestamp"] > pd.Timestamp(paper.sessions()[sid]["start"]), target, 0)  # the open that follows the start bar had already passed
-    r = backtest(b, target, sl, tp, *paper._money(paper.sessions()[sid]))
+    r = backtest(b, target, sl, tp, more, *paper._money(paper.sessions()[sid]))
     assert v["equity"] == pytest.approx(r.equity[-1])
     for x in v["trades"]:
         assert x["entry_time"] > v["start"]

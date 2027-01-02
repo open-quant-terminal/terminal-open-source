@@ -24,6 +24,7 @@ import httpx
 from . import paper
 from .connectors import ALPACA_KEYS, OANDA, OANDA_KEYS, alpaca_headers, get_key, has_key, oanda_headers
 from .data import TIMEFRAMES, home, swap
+from .rules import moving
 
 ALPACA = "https://paper-api.alpaca.markets"
 _lock = threading.RLock()
@@ -205,6 +206,8 @@ def arm(sid: str, max_amount: float, max_loss: float, broker=None) -> dict:
         raise KeyError("unknown session")
     if s.get("stopped"):
         raise ValueError("this session is stopped")
+    if moving(s["spec"]):
+        raise ValueError("this strategy has exits the demo orders cannot follow (trailing stop, breakeven, partial exits, hours or limits): keep it in paper trading")
     if not (max_amount > 0 and max_loss > 0):
         raise ValueError("a maximum amount and a maximum daily loss are required")
     b, symbol = broker or connect(s["connector"]), s["symbol"].upper()

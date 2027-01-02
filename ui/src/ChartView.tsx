@@ -49,7 +49,7 @@ function Indicators({ volume, catalog, layers, setLayers, open }: { volume: bool
       {list[0].locked ? <LockNote /> : list.map(row)}</details>)}</div></Tile>
 }
 
-const REASON: Record<string, string> = { signal: 'signal', stop: 'stop', target: 'objectif', end: 'fin des données' }
+const REASON: Record<string, string> = { signal: 'signal', stop: 'stop', target: 'objectif', end: 'fin des données', time: 'heure ou durée', trail: 'stop suiveur' }
 function Report({ c, spec, test }: { c: Ctx; spec: Spec; test?: Test }) {
   const m = test?.metrics
   const curve = useMemo(() => test && { rows: [{ name: 'Capital', values: test.equity, color: ink('--series'), width: 1.8 }], at: test.time.map(date) }, [test])

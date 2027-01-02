@@ -9,6 +9,7 @@
 operand: a number, a price name ("close"), or {"ind": "RSI", "p": {"timeperiod": 14}, "out": 0, "lag": 0}
 op: > < cross_up cross_down
 A condition can carry "within": 10. It then holds when it was true on at least one of the last 10 bars, the current one included.
+Formulas, other timeframes, groups of conditions, other exits, hours and limits: see rules.py.
 """
 from __future__ import annotations
 
@@ -22,94 +23,49 @@ from collections.abc import Callable
 import numpy as np
 from numba import njit
 
+from . import rules
 from .derived import BASE
 from .engine import Account, Costs, Result, backtest
 from .indicators import CATALOG, Cache
 from .stance import BREAKOUT, CLOCK, FLAG, GAUGE, MORE, READ, STATE, STRENGTH, ZONES, context, recent, stance, strength
 
-PRICES = ("open", "high", "low", "close", "volume")
-OPS = (">", "<", "cross_up", "cross_down")
-SIDES = ("long", "short", "exit_long", "exit_short")
+SIDES = rules.SIDES
+PRICES = rules.PRICES
+OPS = rules.OPS
 
 
 def validate(spec: dict) -> dict:
-    extra = set(spec) - {"name", "family", "id", "sl_atr", "tp_atr", "atr", *SIDES}
+    extra = set(spec) - {"name", "family", "id", "sl_atr", "tp_atr", "atr", "exits", "hours", "limits", *SIDES}
     if extra:
         raise ValueError(f"unknown fields: {sorted(extra)}")
     if not spec.get("long") and not spec.get("short"):
         raise ValueError("a strategy needs at least one entry condition")
+    check = rules.Check()
     for side in SIDES:
-        conds = spec.get(side) or []
-        if len(conds) > 10:
-            raise ValueError(f"{side}: 10 conditions at most")
-        for c in conds:
-            if not isinstance(c, dict) or not {"a", "op", "b"} <= set(c):
-                raise ValueError(f"{side}: each condition needs a, op and b")
-            if c["op"] not in OPS:
-                raise ValueError(f"unknown operator: {c['op']}")
-            if not 1 <= int(c.get("within") or 1) <= 200:
-                raise ValueError("within must be between 1 and 200 bars")
-            for x in (c["a"], c["b"]):
-                _check_operand(x)
+        check.conditions(spec.get(side) or [], side)
     for k in ("sl_atr", "tp_atr"):
         if not 0 <= float(spec.get(k, 0)) <= 100:
             raise ValueError(f"{k} must be between 0 and 100")
     if not 1 <= int(spec.get("atr", 14)) <= 500:
         raise ValueError("atr must be between 1 and 500")
+    if spec.get("exits"):
+        check.exits(spec["exits"], bool(spec.get("sl_atr")))
+        for k, old in (("stop", "sl_atr"), ("target", "tp_atr")):
+            if k in spec["exits"] and spec.get(old):
+                raise ValueError(f"two values for the {k}: keep {old} or exits")
+    if spec.get("hours"):
+        rules.check_hours(spec["hours"])
+    if spec.get("limits"):
+        rules.check_limits(spec["limits"])
     return spec
 
 
-def _check_operand(x) -> None:
-    if isinstance(x, bool) or x is None:
-        raise ValueError("invalid operand")
-    if isinstance(x, (int, float)):
-        return
-    if isinstance(x, str):
-        if x not in PRICES:
-            raise ValueError(f"unknown price: {x}")
-        return
-    ind = CATALOG.get(x.get("ind"))
-    if ind is None:
-        raise ValueError(f"unknown indicator: {x.get('ind')}")
-    if not 0 <= int(x.get("out", 0)) < len(ind.outputs):
-        raise ValueError(f"{ind.name}: output out of range")
-    if not 0 <= int(x.get("lag", 0)) <= 500:
-        raise ValueError("lag must be between 0 and 500: a negative lag would read the future")
-
-
 def _operand(x, cache: Cache) -> np.ndarray:
-    n = len(cache.df)
-    if isinstance(x, (int, float)):
-        return np.full(n, float(x))
-    if isinstance(x, str):
-        return cache.df[x].to_numpy("float64")
-    v = cache.get(x["ind"], x.get("p"))[int(x.get("out", 0))]
-    lag = int(x.get("lag", 0))
-    return np.r_[np.full(min(lag, n), np.nan), v[:max(0, n - lag)]] if lag else v
+    return rules.value(x, cache)
 
 
 def _all(conds: list | None, cache: Cache) -> np.ndarray:
-    n = len(cache.df)
-    if not conds:
-        return np.zeros(n, bool)
-    ok = np.ones(n, bool)
-    for c in conds:
-        a, b = _operand(c["a"], cache), _operand(c["b"], cache)
-        if c["op"] == ">":
-            hit = a > b
-        elif c["op"] == "<":
-            hit = a < b
-        else:
-            above = a > b if c["op"] == "cross_up" else a < b
-            before = a <= b if c["op"] == "cross_up" else a >= b  # False on NaN, so no signal on the first value
-            hit = above & np.r_[False, before[:-1]]
-        k = int(c.get("within") or 1)
-        if k > 1:  # bars since the last time it was true
-            i = np.arange(n)
-            last = np.maximum.accumulate(np.where(hit, i, -k))
-            hit = i - last < k
-        ok &= hit
-    return ok
+    return rules.every(conds, cache)[0] if conds else np.zeros(len(cache.df), bool)
 
 
 @njit(cache=True)
@@ -128,14 +84,25 @@ def _hold(long, short, out_long, out_short):
     return t
 
 
-def signals(spec: dict, cache: Cache) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
-    """Wanted position at each close (1, -1 or 0; 2 or -2 on the bar where the entry signal has just appeared), stop distance, target distance (in price)."""
+def signals(spec: dict, cache: Cache) -> tuple[np.ndarray, np.ndarray, np.ndarray, np.ndarray]:
+    """Wanted position at each close (1, -1 or 0; 2 or -2 on the bar where the entry signal has just appeared), stop distance, target distance (in price),
+    and what the engine reads for the other exits, one row per bar: no column when the strategy has none."""
     validate(spec)
-    parts = [_all(spec.get(s), cache) for s in SIDES]
+    long, short, out_long, out_short = (_all(spec.get(s), cache) for s in SIDES)
+    over = None
+    if spec.get("hours"):
+        may, over = rules.opening(spec["hours"], cache.df["timestamp"])
+        long, short, out_long, out_short = long & may, short & may, out_long | over, out_short | over
+    target = _hold(long, short, out_long, out_short)
     atr = cache.get("ATR", {"timeperiod": int(spec.get("atr", 14))})[0]
     zeros = np.zeros(len(cache.df))
     sl, tp = float(spec.get("sl_atr", 0)), float(spec.get("tp_atr", 0))
-    return _hold(*parts), atr * sl if sl else zeros, atr * tp if tp else zeros
+    stop, goal, more = atr * sl if sl else zeros, atr * tp if tp else zeros, np.zeros((len(zeros), 0))
+    if spec.get("exits") or spec.get("limits") or spec.get("hours", {}).get("flat"):
+        stop, goal, more = rules.distances(spec, cache, target, stop, goal)
+        if over is not None:
+            more[:, rules.OUT] = over
+    return target, stop, goal, more
 
 
 def run(spec: dict, cache: Cache, costs: Costs = Costs(), account: Account = Account()) -> Result:
@@ -170,7 +137,7 @@ def make(family: str, name: str, long, short, xl=None, xs=None, sl=0.0, tp=0.0) 
 
 
 def spec_id(s: dict) -> str:
-    core = {k: v for k, v in s.items() if k not in ("id", "name", "family")}
+    core = {k: v for k, v in s.items() if k not in ("id", "name", "family") and not (k in ("exits", "hours", "limits") and not v)}
     return hashlib.sha1(json.dumps(core, sort_keys=True).encode()).hexdigest()[:10]
 
 

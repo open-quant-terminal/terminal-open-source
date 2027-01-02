@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from ..indicators import CATALOG, Cache
+from ..rules import MIXED, rich
 from ..strategy import PRICES, SIDES, validate
 from .core import Graph, Unsupported, number
 from .kernels import KERNELS
@@ -21,7 +22,11 @@ def operand(g: Graph, x) -> tuple[str, int]:
     if isinstance(x, (int, float)):
         return number(x), 0
     if isinstance(x, str):
-        return x, 0
+        return (g.let(x, f"({' + '.join(MIXED[x])}) / {len(MIXED[x])}", x), 0) if x in MIXED else (x, 0)
+    if "price" in x:
+        return operand(g, x["price"])[0], int(x.get("lag") or 0)
+    if "calc" in x:
+        return formula(g, x), int(x.get("lag") or 0)
     name, p = x["ind"], settings(x["ind"], x.get("p"))
 
     def make():
@@ -40,6 +45,91 @@ def operand(g: Graph, x) -> tuple[str, int]:
     return outs[int(x.get("out", 0))], int(x.get("lag", 0))
 
 
+ROLLED = {  # over the last n values, all of them known
+    "sum": ("t: float = 0", "t = t + v", "t"), "sma": ("t: float = 0", "t = t + v", "t / {n}"), "wma": ("t: float = 0", "t = t + v * ({n} - j)", "t / {w}"),
+    "highest": ("t: float = {x}", "t = max(t, v)", "t"), "lowest": ("t: float = {x}", "t = min(t, v)", "t")}
+
+
+def formula(g: Graph, x: dict) -> str:
+    """One calculation, in the small language of the exports."""
+    k, n, title = x["calc"], int(x.get("n") or 0), text(x)
+    xs = [operand(g, v) for v in x.get("x") or []]
+    now = [at(v) for v in xs]
+    lag = xs[0][1] if xs else 0
+    sure = " and ".join(f"ok({v})" for v in now if not (v[0].isdigit() or v[0] == "-")) or "1 > 0"
+
+    def one(expr: str, test: str = sure) -> str:
+        return g.block(title, ("calc",), f"$calc = {expr} if {test} else nan")[0]
+
+    def make() -> str:
+        if k in ("add", "sub", "mul"):
+            return one({"add": " + ", "sub": " - ", "mul": " * "}[k].join(f"({v})" for v in now))
+        if k == "div":
+            out = now[0]
+            for v in now[1:]:
+                out = one(f"({out}) / ({v})", f"{sure} and {v} != 0")
+            return out
+        if k in ("min", "max"):
+            out = now[0]
+            for v in now[1:]:
+                out = f"{k}({out}, {v})"
+            return one(out)
+        if k in ("sqrt", "log"):
+            return one(f"{k}({now[0]})", f"{sure} and {now[0]} {'>=' if k == 'sqrt' else '>'} 0")
+        if k in ("abs", "floor"):
+            return one(f"{k}({now[0]})")
+        if k == "neg":
+            return one(f"-({now[0]})")
+        if k == "sign":
+            return one(f"(1 if {now[0]} > 0 else (-1 if {now[0]} < 0 else 0))")
+        if k in ("if", "value", "since", "count"):
+            if k == "if":
+                raise Unsupported("calcul « if »")
+            hit = together(g, x["when"], title)
+            if k == "value":
+                return g.block(title, ("calc",), f"""
+                    if {hit} > 0:
+                        $calc = {now[0]}
+                    else:
+                        $calc = $calc[1]
+                """)[0]
+            if k == "since":
+                return g.block(title, ("calc",), f"""
+                    if {hit} > 0:
+                        $calc = 0
+                    else:
+                        $calc = $calc[1] + 1
+                """)[0]
+            raise Unsupported("calcul « count »")
+        s = xs[0][0]
+        if s[0].isdigit() or s[0] == "-":
+            s = g.let("fixed", s, title)
+        if lag:
+            s = g.let("late", f"{s}[{lag}]", title)
+        if k == "change":
+            return one(f"{s} - {s}[{n}]", f"ok({s}) and ok({s}[{n}])")
+        if k not in ROLLED:
+            raise Unsupported(f"calcul « {k} »")
+        first, each, last = (w.format(n=n, x=s, w=n * (n + 1) / 2) for w in ROLLED[k])
+        return g.block(title, ("calc",), f"""
+            {first}
+            full: float = 1
+            for j in range({n}):
+                v: float = {s}[j]
+                if ok(v):
+                    {each}
+                else:
+                    full = 0
+            $calc = {last} if full > 0 else nan
+        """)[0]
+    return g.once(("calc", title, tuple(now)), make)
+
+
+def together(g: Graph, conds: list, title: str) -> str:
+    hits = [condition(g, c) for c in conds]
+    return hits[0] if len(hits) == 1 else g.once(("all", *hits), lambda: g.block(title, ("every",), f"$every = 1 if {' and '.join(f'{h} > 0' for h in hits)} else 0")[0])
+
+
 def _native(name, p, outs):
     from .core import Block
     said = ", ".join(f"{k} {v:g}" for k, v in p.items())
@@ -56,6 +146,11 @@ def text(x) -> str:
         return f"{x:g}"
     if isinstance(x, str):
         return x
+    ago = f"[{x['lag']}]" if x.get("lag") else ""
+    if "price" in x:
+        return f"{x['price']}{'@' + x['tf'] if x.get('tf') else ''}{ago}"
+    if "calc" in x:
+        return f"{x['calc']}({', '.join([*map(text, x.get('x') or []), *map(said, x.get('when') or []), *([str(x['n'])] if x.get('n') else [])])}){ago}"
     p = ", ".join(f"{v:g}" for v in settings(x["ind"], x.get("p")).values())
     o = CATALOG[x["ind"]].outputs
     return x["ind"] + (f"({p})" if p else "") + (f".{o[int(x.get('out', 0))]}" if len(o) > 1 else "") + (f"[{x['lag']}]" if x.get("lag") else "")
@@ -63,10 +158,20 @@ def text(x) -> str:
 
 def said(c: dict) -> str:
     k = int(c.get("within") or 1)
+    if "not" in c or "any" in c or "all" in c:
+        out = f"not ({said(c['not'])})" if "not" in c else "(" + (" or " if "any" in c else " and ").join(map(said, c.get("any") or c.get("all"))) + ")"
+        return out + (f" (within {k})" if k > 1 else "")
     return f"{text(c['a'])} {c['op']} {text(c['b'])}" + (f" (within {k})" if k > 1 else "")
 
 
 def condition(g: Graph, c: dict) -> str:
+    if "not" in c:
+        raise Unsupported("condition « not »")
+    if "any" in c or "all" in c:
+        hits = [condition(g, x) for x in c.get("any") or c["all"]]
+        word = " or " if "any" in c else " and "
+        hit = g.once(("group", word, *hits), lambda: g.block(said({**c, "within": 1}), ("group",), f"$group = 1 if {word.join(f'{h} > 0' for h in hits)} else 0")[0])
+        return recent(g, hit, int(c.get("within") or 1), said(c))
     a, b, op = operand(g, c["a"]), operand(g, c["b"]), c["op"]
     key = ("condition", a, b, op, int(c.get("within") or 1))
 
@@ -74,36 +179,37 @@ def condition(g: Graph, c: dict) -> str:
         return [f"ok({x})" for x in xs if not (x[0].isdigit() or x[0] == "-") and x not in PRICES]
 
     def make():
-        sign, back = {">": (">", ""), "<": ("<", ""), "cross_up": (">", "<="), "cross_down": ("<", ">=")}[op]
+        sign, back = {">": (">", ""), "<": ("<", ""), ">=": (">=", ""), "<=": ("<=", ""), "==": ("==", ""), "!=": ("!=", ""), "cross_up": (">", "<="), "cross_down": ("<", ">=")}[op]
         parts = [*known(at(a), at(b)), f"{at(a)} {sign} {at(b)}"]
         if back:
             parts += [*known(at(a, 1), at(b, 1)), f"{at(a, 1)} {back} {at(b, 1)}"]
         hit = g.block(said({**c, "within": 1}), ("hit",), f"$hit = 1 if {' and '.join(dict.fromkeys(parts))} else 0")[0]
-        k = key[-1]
-        if k == 1:
-            return hit
-        return g.block(said(c), ("recent",), f"""
-            $recent = 0
-            for j in range({k}):
-                if ok({hit}[j]):
-                    if {hit}[j] > 0:
-                        $recent = 1
-        """)[0]
+        return recent(g, hit, key[-1], said(c))
     return g.once(key, make)
+
+
+def recent(g: Graph, hit: str, k: int, title: str) -> str:
+    return hit if k == 1 else g.once(("recent", hit, k), lambda: g.block(title, ("recent",), f"""
+        $recent = 0
+        for j in range({k}):
+            if ok({hit}[j]):
+                if {hit}[j] > 0:
+                    $recent = 1
+    """)[0])
 
 
 def plan(spec: dict, minutes: int, native: bool = False) -> tuple[Graph, dict]:
     """The graph, and the names of its results: target (1, -1, 0, or 2 and -2 on a new signal), stop, goal."""
     validate(spec)
     g = Graph(minutes, native)
-    missing = []
-    for side in SIDES:  # every item a target cannot say is named at once
+    say = {"exits": "stop suiveur, sorties partielles ou stop en points", "hours": "horaires", "limits": "nombre de trades par jour", "tf": "autre unité de temps"}
+    missing = [say[k] for k in rich(spec)]
+    for side in SIDES if not missing else ():  # every item a target cannot say is named at once
         for c in spec.get(side) or []:
-            for x in (c["a"], c["b"]):
-                try:
-                    operand(g, x)
-                except Unsupported as e:
-                    missing.append(str(e))
+            try:
+                condition(g, c)
+            except Unsupported as e:
+                missing.append(str(e))
     if missing:
         raise Unsupported(", ".join(dict.fromkeys(missing)))
     sides = {}

@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react'
 import { place } from './clock'
-import { cash, num, pct, type Money, type Spec } from './api'
+import { hasStop, cash, num, pct, type Money, type Spec } from './api'
 import type { Ctx } from './App'
 import { question } from './Backtest'
 import { ink } from './design'
@@ -145,7 +145,7 @@ type Size = { rows: { scale: number; growth: N; drawdown: number; low: number }[
 const MARKS = [['now', 'Ta taille', '--strong'], ['half', 'Demi-Kelly', '--series'], ['kelly', 'Kelly', '--warn']] as const
 /** How big should positions be: what growth is worth, and the falls that come with it. */
 function Sizing({ c, q }: P) {
-  const { r, bad } = useAsk<Size>('/sizing', q, JSON.stringify(q)), risk = q.spec.sl_atr > 0 ? q.money.risk : 0
+  const { r, bad } = useAsk<Size>('/sizing', q, JSON.stringify(q)), risk = hasStop(q.spec) ? q.money.risk : 0
   if (!r) return <Empty>{bad || 'Calcul des tailles…'}</Empty>
   const m = r.marks, none = m.kelly.scale < .01, said = (k: Mark) => `×${num(k.scale)}`
   const [head, why, cls] = none ? ['Aucune taille ne la rend gagnante', 'En moyenne, un trade perd : grossir les positions accélère seulement la perte.', 'down'] : m.now.scale > m.kelly.scale ? ['Tes positions sont trop grosses', 'Au-dessus de Kelly, tu prends plus de risque pour gagner moins.', 'down'] : m.now.scale > m.half.scale * 1.15 ? ['Tes positions sont grosses', 'Tu es entre demi-Kelly et Kelly : la croissance est là, les chutes aussi.', 'warn'] : ['Ta taille est prudente', 'Tu es sous demi-Kelly : tu laisses un peu de croissance contre des chutes plus petites.', 'up']

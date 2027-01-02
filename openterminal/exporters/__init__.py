@@ -7,7 +7,6 @@ from __future__ import annotations
 import re
 from datetime import date
 
-import numpy as np
 import pandas as pd
 
 from ..derived import BASE
@@ -120,10 +119,6 @@ def export(spec: dict, target: str, minutes: int, market: str = "", costs: Costs
     if minutes not in MINUTES:
         raise ValueError(f"Unité de temps de {minutes} minutes non prise en charge. Choisis 1, 5, 15, 30, 60, 240 ou 1440 minutes.")
     validate(spec)
-    for c in (c for s in SIDES for c in spec.get(s) or []):
-        for x in (c["a"], c["b"]):
-            if isinstance(x, (int, float)) and not np.isfinite(x):
-                raise ValueError("Une condition contient un nombre infini ou absent. Corrige la valeur.")
     fr, t = lang != "en", TARGETS[target]
     try:
         keys = notes_for(target, spec, minutes) + (["nights"] if costs.nights() and target != "python" else [])

@@ -77,8 +77,8 @@ def test_a_second_signal_trades_again_after_a_stop():
     from .conftest import make_bars
     rows = [[100, 101, 99, 100], [100, 101, 99, 100], [100, 100, 90, 95], [95, 96, 94, 95], [95, 96, 94, 95], [95, 96, 94, 95], [95, 96, 94, 95]]
     stop, none = np.full(7, 3.0), np.zeros(7)
-    once = backtest(make_bars(rows), np.array([2, 1, 1, 1, 1, 1, 1]), stop, none, Costs(0, 0, 0), Account())
-    twice = backtest(make_bars(rows), np.array([2, 1, 1, 1, 2, 1, 1]), stop, none, Costs(0, 0, 0), Account())
+    once = backtest(make_bars(rows), np.array([2, 1, 1, 1, 1, 1, 1]), stop, none, None, Costs(0, 0, 0), Account())
+    twice = backtest(make_bars(rows), np.array([2, 1, 1, 1, 2, 1, 1]), stop, none, None, Costs(0, 0, 0), Account())
     assert [t["reason"] for t in once.trades_table()] == ["stop"]
     assert [(t["reason"], int(x[0])) for t, x in zip(twice.trades_table(), twice.trades, strict=True)] == [("stop", 1), ("end", 5)]
 

@@ -43,7 +43,7 @@ Pour désinstaller ou partir du code, tout est dans le [guide d'installation](do
 
 <table>
   <tr>
-    <td width="33%" valign="top"><br><img src="docs/images/icons/pencil-line.svg" width="40" alt=""><br><br><b>Créer</b><br>Écris ton idée en une phrase, ou assemble-la avec plus de 2800 indicateurs et figures. 1000 stratégies d'exemple pour démarrer.<br><br></td>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/pencil-line.svg" width="40" alt=""><br><br><b>Créer</b><br>Écris ton idée en une phrase, colle ton script Pine ou MQL5, ou assemble-la avec plus de 2800 indicateurs et figures. 1000 stratégies d'exemple pour démarrer.<br><br></td>
     <td width="33%" valign="top"><br><img src="docs/images/icons/chart-line.svg" width="40" alt=""><br><br><b>Tester</b><br>Spread, glissement, commission et nuits sont comptés d'office. 30% de l'historique reste caché jusqu'à ce que tu décides de l'ouvrir.<br><br></td>
     <td width="33%" valign="top"><br><img src="docs/images/icons/shield-check.svg" width="40" alt=""><br><br><b>Vérifier</b><br>Douze épreuves, Monte-Carlo, régimes de marché, walk-forward et 13 moteurs d'optimisation pour voir si ça tient.<br><br></td>
   </tr>
@@ -67,7 +67,7 @@ Le détail de chaque écran est dans [la liste des fonctions](docs/FONCTIONS.md)
 
 <table>
   <tr>
-    <td width="50%" valign="top"><a href="docs/images/create.jpg"><img src="docs/images/create.jpg" alt="Une phrase, une stratégie"></a><br><br><b>Une phrase, une stratégie</b><br>Tu écris ce que tu veux, le terminal en fait des règles claires. Tu les relis, puis tu testes.<br><br></td>
+    <td width="50%" valign="top"><a href="docs/images/create.jpg"><img src="docs/images/create.jpg" alt="Une phrase, une stratégie"></a><br><br><b>Une phrase, une stratégie</b><br>Tu écris ce que tu veux ou tu colles ton script, le terminal en fait des règles claires. Tu les relis, puis tu testes.<br><br></td>
     <td width="50%" valign="top"><a href="docs/images/generator.jpg"><img src="docs/images/generator.jpg" alt="Le générateur de stratégies"></a><br><br><b>Le générateur de stratégies</b><br>Il en fabrique 500 d'un coup, garde les meilleures et les rejoue sur des jours qu'elles n'ont jamais vus.<br><br></td>
   </tr>
   <tr></tr>

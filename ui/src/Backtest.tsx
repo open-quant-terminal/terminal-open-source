@@ -1,6 +1,6 @@
 import { ChartCandlestick, ListTree, Scale, Download, EyeOff, History, LockOpen, Maximize2, Microscope, Minimize2, PencilRuler, Play, Radio, SlidersHorizontal, StepForward, Trophy } from 'lucide-react'
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, cash, num, pct, type Money, type Spec } from './api'
+import { flat, type Reading, api, cash, num, pct, type Money, type Spec } from './api'
 import type { Ctx } from './App'
 import { ink } from './design'
 import { liveOnly, loadFeeds, useFeeds } from './Feeds'
@@ -28,7 +28,7 @@ export type Full = {
   months: { year: number; month: number; value: number }[]; hours: number[]; hours_paris?: number[]; window: number; rolling: N[]; trades: T[]; trades_total: number
   raw?: { equity: number[]; metrics: Record<string, N> }; bill?: Record<'spread' | 'slippage' | 'commission' | 'financing', number>; costs?: Costs
 }
-export const REASON: Record<string, string> = { signal: 'signal', stop: 'stop', target: 'objectif', end: 'fin des données' }
+export const REASON: Record<string, string> = { signal: 'signal', stop: 'stop', target: 'objectif', end: 'fin des données', time: 'heure ou durée', trail: 'stop suiveur' }
 const stamp = (t: number) => new Date(t * 1000).toISOString().slice(0, 10)
 const seek = (t: number[], s: number) => { let lo = 0, hi = t.length - 1; while (lo < hi) { const m = (lo + hi) >> 1; if (t[m] < s) lo = m + 1; else hi = m } return lo }
 const NO: Clip[] = []
@@ -92,7 +92,7 @@ export function Backtest(c: Ctx) {
   const clips = useMemo(() => fresh && bars ? fresh.trades.map(t => Date.parse(t.entry_time) / 1000 < bars.time[0] ? { a: -1e9, b: -1e9 } : ({ a: seek(bars.time, Date.parse(t.entry_time) / 1000), b: seek(bars.time, Date.parse(t.exit_time) / 1000) })) : NO, [fresh, bars])
   // Indicators read by the strategy, on the price.
   const drawn = made?.dataset === dataset ? made.spec : spec
-  const reads = JSON.stringify([...new Map([...(drawn?.long ?? []), ...(drawn?.short ?? [])].flatMap(q => [q.a, q.b]).filter(x => typeof x === 'object').map(x => [x.ind + JSON.stringify(x.p ?? {}), { ind: x.ind, p: x.p ?? {} }])).values()].slice(0, 3))
+  const reads = JSON.stringify([...new Map(flat([...(drawn?.long ?? []), ...(drawn?.short ?? [])]).flatMap(q => [q.a, q.b]).filter((x): x is Reading => typeof x === 'object' && 'ind' in x && !x.tf).map(x => [x.ind + JSON.stringify(x.p ?? {}), { ind: x.ind, p: x.p ?? {} }])).values()].slice(0, 3))
   useEffect(() => {
     let on = true
     if (!bars) { setLines([]); return }

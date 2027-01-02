@@ -8,6 +8,8 @@ Conventions, all on the pessimistic side:
 - spread, slippage and commission are paid on every fill, including the last one;
 - a position kept overnight pays its nights on its value at the last close, at the rate of its side (see nights.py): it can also receive;
 - after a stop or a target, the same side is traded again only on a new signal (target 2 or -2), never because the old one still holds;
+- a stop that follows the price is moved at the close of a bar, with the extreme of that bar, and counts from the next one; a partial exit inside a bar that
+  also touches the stop is ignored, the stop comes first;
 - a position that empties the account inside a bar is closed at the price that empties it, exit costs included, or at the open if it gapped past.
 """
 from __future__ import annotations
@@ -20,7 +22,7 @@ from numba import njit
 
 from . import nights as overnight
 
-REASONS = ("signal", "stop", "target", "end")
+REASONS = ("signal", "stop", "target", "end", "time", "trail")  # time: too many bars or the end of the hours; trail: a stop that had moved
 
 
 @dataclass(frozen=True)
@@ -159,6 +161,145 @@ def _run(o, h, low, c, target, sl, tp, cash, risk, alloc, max_lev, short_ok, fil
     return equity, worst, best, position, trades[:k]
 
 
+@njit(cache=True)
+def _ride(o, h, low, c, target, sl, tp, more, cash, risk, alloc, max_lev, short_ok, fill, comm, nights):
+    """The same account as `_run`, with the columns of rules.distances: a stop that follows, partial exits, a limit of bars, of trades and of hours.
+    A trade sold in several times is written once, at its average price."""
+    n = len(c)
+    equity = np.empty(n)
+    worst = np.empty(n)
+    best = np.empty(n)
+    position = np.zeros(n)
+    trades = np.empty((n + 1, 8))
+    k = pos = entry_i = blocked = today = done = 0
+    size = entry = stop = goal = fee_in = peak = whole = banked = sold = 0.0
+    moved = False
+    rest = -1  # first bar where a new trade is allowed
+    day = np.nan
+    rule = (0.0, 0.0, 0.0, (0.0, 0.0, 0.0), (0.0, 0.0, 0.0), 0.0, 0.0)  # trail, start, breakeven, partials (distances then shares), bars, wait
+    equity[0] = worst[0] = best[0] = cash
+    for i in range(1, n):
+        if more[i, 10] != day:
+            day, today = more[i, 10], 0
+        if pos != 0:
+            due = c[i - 1] * size * nights[0 if pos > 0 else 1, i]
+            cash -= due
+            fee_in += due
+        want = target[i - 1]
+        fresh = abs(want) == 2
+        want = np.sign(want)
+        if want < 0 and not short_ok:
+            want = 0
+        if want != blocked or fresh:
+            blocked = 0
+        late = pos != 0 and rule[5] > 0 and i - entry_i >= rule[5]
+        if pos != 0 and (want != pos or late):
+            px = o[i] * (1 - pos * fill)
+            fee = px * size * comm
+            pnl = (px - entry) * pos * size - fee
+            cash += pnl
+            _record(trades, k, entry_i, i, pos, entry, (sold + px * size) / whole, whole, banked + pnl - fee_in, 4 if want == pos else 0)
+            k += 1
+            if want == pos and not fresh:
+                blocked = pos
+            rest = i + int(rule[6])
+            pos = 0
+        if pos == 0 and want != 0 and blocked == 0 and cash > 0 and i >= rest and not (more[i - 1, 11] > 0 and today >= more[i - 1, 11]):
+            px = o[i] * (1 + want * fill)
+            d = sl[i - 1]
+            if np.isnan(d):
+                size = 0.0
+            elif d > 0:
+                size = cash * risk / d
+            else:
+                size = cash * alloc / px
+            size = min(size, cash * max_lev / px)
+            if size > 0:
+                pos, entry, entry_i = want, px, i
+                stop = px - pos * d if d > 0 else 0.0
+                g = tp[i - 1]
+                goal = px + pos * g if g > 0 else 0.0
+                fee_in = px * size * comm
+                cash -= fee_in
+                m = more[i - 1]  # read once, at the decision
+                rule = (m[0], m[1], m[2], (m[3], m[5], m[7]), (m[4], m[6], m[8]), m[9], m[12])
+                whole, banked, sold, done, moved, peak = size, 0.0, 0.0, 0, False, px
+                today += 1
+        dip = np.inf
+        lift = -np.inf
+        if pos != 0:
+            why = -1
+            hard = low[i] if pos > 0 else h[i]
+            good = h[i] if pos > 0 else low[i]
+            raw = 0.0
+            if stop > 0 and ((pos > 0 and low[i] <= stop) or (pos < 0 and h[i] >= stop)):
+                why = 1
+                raw = min(stop, o[i]) if pos > 0 else max(stop, o[i])
+                hard = raw
+            dip = cash + (hard - entry) * pos * size
+            if dip <= 0 and why != 1:
+                why = 6
+                raw = (entry * pos - cash / size) / (pos - comm) / (1 - pos * fill)
+                raw = min(raw, o[i]) if pos > 0 else max(raw, o[i])
+                dip = cash + (raw - entry) * pos * size
+            if why < 0:
+                while done < 3 and rule[3][done] > 0 and (good - (entry + pos * rule[3][done])) * pos >= 0 and not (goal > 0 and rule[3][done] >= abs(goal - entry)):
+                    part = rule[4][done] * whole
+                    level = entry + pos * rule[3][done]
+                    px = level * (1 - pos * fill)
+                    got = (px - entry) * pos * part - px * part * comm
+                    cash += got
+                    banked += got
+                    sold += px * part
+                    size -= part
+                    done += 1
+                if goal > 0 and (good - goal) * pos >= 0:
+                    why = 2
+                    raw = goal
+                lift = cash + ((raw if why == 2 else good) - entry) * pos * size
+            if why < 0 and more[i, 13] > 0:
+                why = 4
+                raw = c[i]
+            if why < 0 and i == n - 1:
+                why = 3
+                raw = c[i]
+            if why >= 0:
+                px = raw * (1 - pos * fill)
+                fee = px * size * comm
+                pnl = (px - entry) * pos * size - fee
+                cash += pnl
+                if why == 6:
+                    why, cash = 1, min(cash, 0.0)
+                elif why == 1 and moved:
+                    why = 5
+                _record(trades, k, entry_i, i, pos, entry, (sold + px * size) / whole, whole, banked + pnl - fee_in, why)
+                k += 1
+                blocked = pos
+                rest = i + 1 + int(rule[6])
+                pos = 0
+            else:  # for the next bar
+                peak = max(peak, good) if pos > 0 else min(peak, good)
+                run = (peak - entry) * pos
+                if rule[2] > 0 and run >= rule[2] and (stop == 0 or (entry - stop) * pos > 0):
+                    stop, moved = entry, True
+                if rule[0] > 0 and run >= rule[1]:
+                    line = peak - pos * rule[0]
+                    if line > 0 and (stop == 0 or (line - stop) * pos > 0):
+                        stop, moved = line, True
+                line = more[i, 14 if pos > 0 else 15]  # a level read again at this close
+                if line > 0 and (stop == 0 or (line - stop) * pos > 0):
+                    stop, moved = line, True
+        position[i] = pos * size if pos != 0 else 0.0
+        equity[i] = cash + (c[i] - entry) * pos * size if pos != 0 else cash
+        worst[i] = min(equity[i], dip)
+        best[i] = max(equity[i], lift)
+        if equity[i] <= 0:
+            position[i] = 0.0
+            equity[i:] = worst[i:] = best[i:] = min(equity[i], 0.0)
+            break
+    return equity, worst, best, position, trades[:k]
+
+
 @dataclass
 class Result:
     timestamps: pd.Series
@@ -185,7 +326,7 @@ def paid(trades: np.ndarray, costs: Costs) -> dict[str, np.ndarray]:
             "financing": held if costs.nights() else np.zeros(len(trades))}
 
 
-def backtest(df: pd.DataFrame, target: np.ndarray, sl: np.ndarray | None = None, tp: np.ndarray | None = None,
+def backtest(df: pd.DataFrame, target: np.ndarray, sl: np.ndarray | None = None, tp: np.ndarray | None = None, more: np.ndarray | None = None,
              costs: Costs = Costs(), account: Account = Account()) -> Result:
     n = len(df)
     if n < 3:
@@ -196,9 +337,10 @@ def backtest(df: pd.DataFrame, target: np.ndarray, sl: np.ndarray | None = None,
         raise ValueError("costs cannot be negative")
     zeros = np.zeros(n)
     o, h, low, c = (df[k].to_numpy("float64") for k in ("open", "high", "low", "close"))
-    equity, worst, best, position, trades = _run(
-        o, h, low, c, np.asarray(target, "int64"), zeros if sl is None else np.asarray(sl, "float64"),
-        zeros if tp is None else np.asarray(tp, "float64"), float(account.cash), float(account.risk),
+    series = (o, h, low, c, np.asarray(target, "int64"), zeros if sl is None else np.asarray(sl, "float64"), zeros if tp is None else np.asarray(tp, "float64"))
+    play, series = (_ride, (*series, np.ascontiguousarray(more, "float64"))) if more is not None and more.shape[1] else (_run, series)
+    equity, worst, best, position, trades = play(
+        *series, float(account.cash), float(account.risk),
         float(account.allocation), float(account.max_leverage), account.allow_short, costs.fill(), costs.commission_bps / 1e4,
         overnight.shares(df["timestamp"], costs.financing, costs.carry))
     from .metrics import compute

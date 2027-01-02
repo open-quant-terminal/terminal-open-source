@@ -111,7 +111,7 @@ function Results({ r }: { r: Full }) {
   const runs = useMemo(() => { const out = { win: [] as number[], loss: [] as number[] }; let k = 0, was: boolean | undefined; for (const x of t) { const w = x.pnl > 0; if (w === was) k++; else { if (was != null) out[was ? 'win' : 'loss'].push(k); k = 1; was = w } } if (was != null) out[was ? 'win' : 'loss'].push(k); return out }, [r])
   const long = Math.min(12, Math.max(...runs.win, ...runs.loss, 1)), at = (v: number[], i: number) => v.filter(x => i === 12 ? x >= 12 : x === i).length
   const sum = (l: T[]) => l.reduce((a, x) => a + x.pnl, 0), won = (l: T[]) => pct(l.filter(x => x.pnl > 0).length / l.length, 0)
-  const why = (['stop', 'target', 'signal', 'end'] as const).map((k): [string, T[]] => [REASON[k][0].toUpperCase() + REASON[k].slice(1), t.filter(x => x.reason === k)]).filter(x => x[1].length)
+  const why = (['stop', 'trail', 'target', 'signal', 'time', 'end'] as const).map((k): [string, T[]] => [REASON[k][0].toUpperCase() + REASON[k].slice(1), t.filter(x => x.reason === k)]).filter(x => x[1].length)
   return <div className="sx-page p-tr-results">
     <Tile name="Un trait par trade, puis leur somme" area="cu" note={`${tr('en')} ${u.trim()}`}><Pulse r={r} /></Tile>
     <Tile name="Distribution" area="di"><Hist r={r} /></Tile>

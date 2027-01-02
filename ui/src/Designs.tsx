@@ -87,7 +87,7 @@ export function Sizes({ rows, cash }: { rows: Size[]; cash: (v: N) => string }) 
 
 /* 7. Following a live account: what it did on the market, then the same figures next to the backtest */
 const MATCH: Record<Held['match'], string> = { same: 'identique', held: 'début de séance', extra: 'absent du backtest', none: '–' }
-const WHY: Record<string, string> = { stop: 'stop', target: 'objectif', signal: 'signal', reverse: 'retournement' }
+const WHY: Record<string, string> = { stop: 'stop', target: 'objectif', signal: 'signal', reverse: 'retournement', time: 'heure ou durée', trail: 'stop suiveur' }
 const secs = (t: string) => Date.parse(/Z|[+-]\d\d:\d\d$/.test(t) ? t : t + 'Z') / 1000
 /** The candles of the session, in neutral colours: green and red are kept for the positions. The one picked shows its risk and its goal. */
 function Scene({ b, list, from, on, pick }: { b: Bars; list: Held[]; from: string; on: number; pick: (n: number) => void }) {

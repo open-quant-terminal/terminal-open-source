@@ -1,7 +1,7 @@
 import { Lock, RotateCcw } from 'lucide-react'
 import { Activity, useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { FeedPicker } from './Feeds'
-import { api, follow, num, rule, type Money, type Run, type Spec } from './api'
+import { protection, api, follow, rule, type Money, type Run, type Spec } from './api'
 import type { Ctx } from './App'
 import { lang, tr } from './lang'
 import { family, knob } from './words'
@@ -81,6 +81,7 @@ export function Choice({ s }: { s: Pick<Setup, 'spec' | 'setSpec' | 'mine' | 'li
     {s.mine.length > 0 && <optgroup label="Mes stratégies">{s.mine.map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>}{families.map(g => <optgroup key={g} label={family(g)}>{s.lib.filter(x => x.family === g).map(x => <option key={x.id} value={x.id}>{x.name}</option>)}</optgroup>)}</select>
 }
 
+const unitOf = (kind: string) => kind === 'percent' ? '%' : kind === 'r' ? 'R' : kind === 'atr' ? 'ATR' : 'points'
 /** Market, strategy, exits, account and costs in one row, applied as soon as they change. */
 export function Ribbon({ s, children, reset, short, bare, any }: { any?: boolean; bare?: boolean; s: Setup; children?: ReactNode; reset?: () => void; short?: boolean }) {
   const { money, spec } = s, f = (q: keyof Money) => (v: number) => s.setMoney({ ...money, [q]: v })
@@ -89,7 +90,9 @@ export function Ribbon({ s, children, reset, short, bare, any }: { any?: boolean
   return <div className="sx-ribbon">
     {!bare && <Group name="Test"><div className="lab">Marché<Place s={s} any={any} /></div><label>Stratégie<Choice s={s} /></label></Group>}
     {!short && children}
-    {spec && <Group name="Sorties"><Field label="Stop (ATR)" value={spec.sl_atr} step={.25} max={100} set={v => s.setSpec({ ...spec, sl_atr: v })} /><Field label="Objectif (ATR)" value={spec.tp_atr} step={.25} max={100} set={v => s.setSpec({ ...spec, tp_atr: v })} /></Group>}
+    {spec && <Group name="Sorties">{([['stop', 'sl_atr', 'Stop'], ['target', 'tp_atr', 'Objectif'], ['trail', '', 'Suiveur']] as const).map(([k, old, label]) => { const e = spec.exits?.[k]
+      return e ? 'v' in e && <Field key={k} label={`${tr(label)} (${unitOf(e.kind)})`} value={e.v} step={.25} max={e.kind === 'points' ? 1e9 : 100} set={v => v > 0 && s.setSpec({ ...spec, exits: { ...spec.exits, [k]: { ...e, v } } })} />
+        : old && <Field key={k} label={`${label} (ATR)`} value={spec[old]} step={.25} max={100} set={v => s.setSpec({ ...spec, [old]: v })} /> })}</Group>}
     <Group name="Compte"><Field label="Capital" value={money.cash} step={1000} min={1} set={f('cash')} w={76} /><label title="Devise du compte. Le terminal ne convertit pas : les gains sont comptés dans cette devise.">Devise<select className="tiny" value={money.currency ?? '$'} onChange={e => s.setMoney({ ...money, currency: e.target.value })}>{['$', '€', '£', ' CHF', ' USDT'].map(x => <option key={x} value={x}>{x.trim()}</option>)}</select></label><Field label="Risque (%)" value={money.risk} by={100} step={.1} min={.0001} max={1} set={f('risk')} />{!short && <Field label="Levier max" value={money.max_leverage} min={1} set={f('max_leverage')} />}</Group>
     {!short && <Group hint={auto ? `${tr(usual!.say ?? '')} ${tr('Estimation : tape les frais de ton broker pour les remplacer.')}` : undefined} name={auto ? 'Frais du marché (pb)' : 'Mes frais (pb)'} more={!auto && usual && <button className="back" title={usual.say ? `${tr(usual.say)} ${tr('Estimation : tape les frais de ton broker pour les remplacer.')}` : undefined} onClick={() => s.setMoney({ ...money, auto: true, rates: true })}>Auto</button>}><Field label="Spread" value={+fees.spread_bps.toFixed(2)} step={.1} w={48} set={own('spread_bps')} /><Field label="Glissement" value={+fees.slippage_bps.toFixed(2)} step={.1} w={48} set={own('slippage_bps')} /><Field label="Commission" value={+fees.commission_bps.toFixed(2)} step={.1} w={48} set={own('commission_bps')} /><Field label="Nuits (%/an)" hint="Marge du broker pour chaque nuit. Le taux du marché s'ajoute tout seul, différent à l'achat et à la vente. Mets 0 pour un compte sans swap." value={fees.financing ?? 0} step={.5} max={100} w={48} set={own('financing')} /></Group>}
     {short && children}
@@ -104,7 +107,7 @@ export function Desk({ c, children, short, any }: { any?: boolean; c: Ctx; child
 export function Choose({ c }: { c: Ctx }) {
   const { mine, lib } = useStrategies(c.fail), one = useMemo(() => { const seen = new Set<string>(); return lib.filter(s => { const f = s.family ?? s.name; return seen.has(f) ? false : seen.add(f) }) }, [lib]), list = [...mine.slice(0, 4), ...one].slice(0, 9)
   return <div className="choose"><header><h2>Choisis une stratégie pour commencer</h2><span className="grow" /><button onClick={() => c.go('strategies')}>Créer la mienne</button><button onClick={() => c.go('goal')}>Chercher pour moi</button></header>
-    <div>{list.map((s, i) => <button key={i} onClick={() => c.setSpec(s)}><b>{s.name}</b>{([['Achat', s.long], ['Vente', s.short]] as const).map(([k, r]) => r?.length ? <span key={k}><i>{k}</i>{r.slice(0, 2).map(rule).join(lang === 'fr' ? ' et ' : ' and ')}</span> : null)}<small>{s.sl_atr ? `${tr('stop à')} ${num(s.sl_atr)} ATR` : tr('aucun stop')}{', '}{s.tp_atr ? `${tr('objectif à')} ${num(s.tp_atr)} ATR` : tr('aucun objectif')}</small></button>)}</div></div>
+    <div>{list.map((s, i) => <button key={i} onClick={() => c.setSpec(s)}><b>{s.name}</b>{([['Achat', s.long], ['Vente', s.short]] as const).map(([k, r]) => r?.length ? <span key={k}><i>{k}</i>{r.slice(0, 2).map(rule).join(lang === 'fr' ? ' et ' : ' and ')}</span> : null)}<small>{protection(s).join(', ')}</small></button>)}</div></div>
 }
 
 export const Empty = ({ children }: { children: ReactNode }) => <div className="empty">{children}</div>
@@ -113,7 +116,7 @@ export const Bar = ({ value }: { value: number }) => <div className="progress" r
 export function Rules({ spec }: { spec: Spec }) {
   const rows = [['Acheter si', spec.long, 'up'], ['Vendre si', spec.short, 'down'], ["Sortir de l'achat si", spec.exit_long, 'out'], ['Sortir de la vente si', spec.exit_short, 'out']] as const
   return <div className="rules">{rows.map(([k, c, t]) => c?.length ? <section key={k} className={t}><b>{k}</b><div>{c.map((x, i) => <code key={i}>{i > 0 && <i>{lang === 'fr' ? 'et' : 'and'}</i>}{rule(x)}</code>)}</div></section> : null)}
-    <section><b>Protection</b><div><code>{spec.sl_atr ? `${tr('stop à')} ${num(spec.sl_atr)} ATR` : tr('aucun stop')}</code><code>{spec.tp_atr ? `${tr('objectif à')} ${num(spec.tp_atr)} ATR` : tr('aucun objectif')}</code></div></section></div>
+    <section><b>Protection</b><div>{protection(spec).map(x => <code key={x}>{x}</code>)}</div></section></div>
 }
 
 /** A long computation. It belongs to the terminal, not to the screen: it goes on when the screen is left, and its result stays until the next run. */

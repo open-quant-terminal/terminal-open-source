@@ -11,7 +11,7 @@ from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 
 from . import costs as costing
-from . import data, robust
+from . import data, robust, translate
 from .api import Money, clean
 from .indicators import CATALOG, Cache
 from .optimize import ENGINES, optimize
@@ -83,8 +83,14 @@ def compute_indicator(dataset: str, name: str, params: dict | None = None, count
 
 
 @tool
+def strategy_language() -> str:
+    """How to write a strategy: conditions, formulas, other timeframes, exits, hours, limits, and what the engine cannot do. Read it before writing or translating one."""
+    return f"{translate.LANGUAGE}\n{translate.READING}\n{translate.CANNOT}"
+
+
+@tool
 def backtest_strategy(dataset: str, spec: dict, reveal: bool = False) -> dict:
-    """Backtests a JSON strategy with the usual costs of this market, on the first 70% of the prices. Take the format from the strategy in current_view."""
+    """Backtests a JSON strategy with the usual costs of this market, on the first 70% of the prices. The format is given by strategy_language."""
     r = run(spec, learned(Cache(data.load(dataset)), reveal=reveal), costing.suggest(dataset)[0])
     return clean({"unseen_part": "included" if reveal else "left out", "metrics": r.metrics, "last_trades": r.trades_table()[-20:]})
 

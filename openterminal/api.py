@@ -38,6 +38,8 @@ from . import (
     introspect,
     macro,
     markets,
+    ollama,
+    openrouter,
     orderflow,
     paper,
     portfolio,
@@ -46,6 +48,7 @@ from . import (
     report,
     research,
     robust,
+    rules,
     sheets,
     stance,
     team,
@@ -60,7 +63,7 @@ from .indicators import CATALOG, Cache
 from .macro_pages import PARTS as MACRO_PAGES
 from .native import chart
 from .optimize import ENGINES, optimize, setting_value, tunables
-from .strategy import SIDES, STYLES, generate, library, run, signals, spec_id, validate
+from .strategy import STYLES, generate, library, run, signals, spec_id, validate
 
 LOCAL = {"127.0.0.1", "localhost", "::1", "testserver"}
 MAX_UPLOAD = 200_000_000
@@ -87,11 +90,16 @@ class Reply(JSONResponse):
 app = FastAPI(title="Terminal Open Source", version=__version__)
 
 
+def _back(request: Request) -> bool:
+    """The only page another site may open: the return from OpenRouter, with the word given when leaving."""
+    return request.method == "GET" and request.url.path == "/api/ai/openrouter/back" and openrouter.expected(request.query_params.get("state", ""))
+
+
 @app.middleware("http")
 async def local_only(request: Request, call_next):
     host = urlsplit(f"//{request.headers.get('host', '')}").hostname
     origin = request.headers.get("origin")
-    if host not in LOCAL or (origin and urlsplit(origin).netloc != request.headers.get("host")) or request.headers.get("sec-fetch-site") == "cross-site":
+    if host not in LOCAL or (origin and urlsplit(origin).netloc != request.headers.get("host")) or request.headers.get("sec-fetch-site") == "cross-site" and not _back(request):
         return JSONResponse({"detail": "local access only"}, 403)
     return await call_next(request)
 
@@ -123,7 +131,7 @@ def flow_check(*names: str) -> None:
 
 
 def reads(spec: dict) -> list[str]:
-    return [x["ind"] for side in SIDES for c in spec.get(side) or [] for x in (c.get("a"), c.get("b")) if isinstance(x, dict) and "ind" in x]
+    return [x["ind"] for x in rules.indicators(spec)]
 
 
 def drawable(spec: dict) -> bool:
@@ -587,17 +595,62 @@ def ai_choose(q: Assistant):
     return ai_list()
 
 
+@app.post("/api/ai/openrouter/login")
+def openrouter_login(request: Request):
+    """Opened by the program itself: the page may be shown in its own window, which is no place for a sign-in."""
+    url = openrouter.login(request.url.port or 80)
+    try:
+        return {"url": url, "opened": webbrowser.open(url)}
+    except webbrowser.Error:
+        return {"url": url, "opened": False}
+
+
+@app.post("/api/ai/openrouter/logout")
+def openrouter_logout():
+    connectors.set_key(openrouter.KEY, "")
+    if ai.settings()["provider"] == "openrouter":
+        ai.save_settings("builtin")
+    return ai_list()
+
+
+@app.get("/api/ai/openrouter/back")
+def openrouter_back(state: str = "", code: str = ""):
+    try:
+        openrouter.finish(code, state)
+        ai.save_settings("openrouter", ai.settings()["models"].get("openrouter", ""))
+        good, say = True, "C'est branché. Tu peux fermer cette page et revenir au terminal.<br><br>Connected. Close this page and go back to the terminal."
+    except ValueError:
+        good, say = False, "La connexion n'a pas abouti. Recommence depuis le terminal.<br><br>The connection failed. Start again from the terminal."
+    return Response(f"<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width'><title>Terminal Open Source</title>"
+                    f"<body style='margin:0;display:grid;place-items:center;height:100vh;background:#000;color:#fff;font:16px system-ui;text-align:center'><p>{say}</p>",
+                    200 if good else 400, media_type="text/html", headers={"Referrer-Policy": "no-referrer", "Cache-Control": "no-store"})
+
+
+class Model(BaseModel):
+    name: str = Field(max_length=150)
+
+
+@app.post("/api/jobs/ollama")
+def job_ollama(q: Model):
+    def work(tick):
+        got = ollama.pull(q.name, tick)
+        ai.save_settings("ollama", q.name)
+        return got
+    return submit("ollama", 100, work, apart=True)
+
+
 class Wish(BaseModel):
-    text: str = Field(max_length=4000)
+    text: str = Field(max_length=ai.LONGEST)
     provider: str | None = None
     lang: str = "fr"
     current: dict | None = None
+    before: list[str] = Field(default=[], max_length=50)
 
 
 @app.post("/api/jobs/create")
 def job_create(q: Wish):
     def work(tick):
-        made = ai.create(q.text, q.provider, q.lang, q.current)
+        made = ai.create(q.text, q.provider, q.lang, q.current, q.before)
         flow_check(*reads(made.get("spec") or {}))
         return made
     return submit("create", 1, work)

@@ -16,11 +16,12 @@ import optuna
 from scipy import optimize as sco
 from scipy.stats import norm, qmc
 
+from . import rules
 from .derived import BASE
 from .engine import Account, Costs
 from .indicators import CATALOG, Cache
 from .metrics import deflated_sharpe, fair_returns
-from .strategy import SIDES, run
+from .strategy import run
 
 optuna.logging.set_verbosity(optuna.logging.ERROR)
 
@@ -76,12 +77,10 @@ def span(name: str, p: str, v: float) -> tuple[float, float] | None:
 def tunables(spec: dict) -> list[Param]:
     """Indicator parameters, those left at their usual value included, then stop and target. Identical ones are tuned together to keep the mirror."""
     groups: dict[tuple, list[tuple]] = {}
-    for side in SIDES:
-        for i, c in enumerate(spec.get(side) or []):
-            for k in ("a", "b"):
-                if isinstance(c[k], dict):
-                    for p, v in {**CATALOG[c[k]["ind"]].params, **(c[k].get("p") or {})}.items():
-                        groups.setdefault((c[k]["ind"], p, v), []).append((side, i, k, "p", p))
+    for x, at in rules.operands(spec):
+        if isinstance(x, dict) and "ind" in x:
+            for p, v in {**CATALOG[x["ind"]].params, **(x.get("p") or {})}.items():
+                groups.setdefault((x["ind"], p, v), []).append((*at, "p", p))
     out = []
     for (name, p, v), paths in groups.items():
         integer = isinstance(CATALOG[name].params[p], int)
@@ -93,6 +92,12 @@ def tunables(spec: dict) -> list[Param]:
     for k in ("sl_atr", "tp_atr"):
         if v := spec.get(k):
             out.append(Param(k, ((k,),), min(0.5, v), max(8.0, v), False))  # the starting value is always one of the choices
+    for k in ("stop", "target", "trail", "breakeven"):
+        if v := (spec.get("exits") or {}).get(k, {}).get("v"):
+            most = v * 3 if spec["exits"][k]["kind"] == "points" else max(v, min(100.0, v * 3))
+            out.append(Param(f"{k} ({spec['exits'][k]['kind']})", (("exits", k, "v"),), v / 3, most, False))
+    if v := (spec.get("exits") or {}).get("bars"):
+        out.append(Param("bars", (("exits", "bars"),), max(1, round(v / 3)), max(4, v * 3), True))
     return out
 
 
@@ -266,7 +271,9 @@ BLOCKS, SIDE = 10, 15
 
 def setting_value(spec: dict, path: tuple) -> float:
     if len(path) > 2 and path[-2] == "p":  # left at its usual value: not written in the strategy
-        x = spec[path[0]][path[1]][path[2]]
+        x = spec
+        for step in path[:-2]:
+            x = x[step]
         return float((x.get("p") or {}).get(path[-1], CATALOG[x["ind"]].params[path[-1]]))
     for step in path:
         spec = spec[step]

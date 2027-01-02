@@ -48,6 +48,14 @@ Les cours d'actions et les taux passés sont ceux que la source publie aujourd'h
 
 Les filtres à mémoire longue (Laguerre, Decycler, Roofing…) donnent une valeur dès les premières bougies, avant de s'être stabilisés. Laisse passer une centaine de bougies avant de t'y fier.
 
+## Stop suiveur, sorties partielles et horaires
+
+- Le stop suiveur et le retour à l'entrée bougent à la clôture d'une bougie et comptent à partir de la suivante. Dans une même bougie, on ne sait pas si le plus haut est venu avant le plus bas.
+- Si une bougie touche à la fois le stop et une sortie partielle, le stop passe d'abord, sur toute la position.
+- Un trade fermé en plusieurs fois est écrit une seule fois, à son prix moyen.
+- Un niveau du mauvais côté du prix (un stop au-dessus d'un achat) ne donne aucun trade.
+- Deux moteurs écrits séparément jouent des stratégies tirées au hasard avec toutes ces sorties et doivent donner les mêmes trades.
+
 ## Comment les indicateurs sont contrôlés
 
 Chaque fiche refait ces contrôles sur tes propres données :

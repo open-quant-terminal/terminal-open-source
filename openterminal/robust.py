@@ -231,11 +231,11 @@ def sensitivity(spec: dict, cache: Cache, costs: Costs, account: Account, tick: 
 
 
 def exits(spec: dict, cache: Cache, costs: Costs, account: Account) -> dict:
-    """Every stop against every target, with the same entries."""
-    target = signals(spec, cache)[0]
+    """Every stop against every target, with the same entries, hours and limits. Any other exit is left aside: these two are measured alone."""
+    target, _, _, more = signals({**{k: v for k, v in spec.items() if k != "exits"}, "sl_atr": 0, "tp_atr": 0}, cache)
     atr = cache.get("ATR", {"timeperiod": int(spec.get("atr", 14))})[0]
     zero = np.zeros(len(target))
-    grid = [[_brief(backtest(cache.df, target, atr * a if a else zero, atr * b if b else zero, costs, account)) for b in GOALS] for a in STOPS]
+    grid = [[_brief(backtest(cache.df, target, atr * a if a else zero, atr * b if b else zero, more, costs, account)) for b in GOALS] for a in STOPS]
     return {"stops": list(STOPS), "goals": list(GOALS), "grid": [[x["return"] for x in row] for row in grid], "drawdown": [[x["drawdown"] for x in row] for row in grid],
             "stop": float(spec.get("sl_atr", 0)), "goal": float(spec.get("tp_atr", 0)), "winners": float(np.mean([x["return"] > 0 for row in grid for x in row]))}
 
@@ -244,8 +244,8 @@ def exits(spec: dict, cache: Cache, costs: Costs, account: Account) -> dict:
 
 def random_entries(spec: dict, cache: Cache, costs: Costs, account: Account, paths: int = 300, seed: int = 0, tick: Tick = lambda n: None) -> dict:
     """The same positions (number, length, side) placed at random dates, with the same stops, sizes and costs."""
-    target, sl, tp = signals(spec, cache)
-    done = backtest(cache.df, target, sl, tp, costs, account)
+    target, *s = signals(spec, cache)
+    done = backtest(cache.df, target, *s, costs, account)
     real, way = done.metrics["total_return"], np.sign(target)
     first = done.trades[:, 0].astype(int) - 1  # bar of each decision
     change = np.r_[np.flatnonzero(way[1:] != way[:-1]) + 1, len(way)]
@@ -263,7 +263,7 @@ def random_entries(spec: dict, cache: Cache, costs: Costs, account: Account, pat
         n[::2], n[1::2], v[1::2] = gaps, hold[order], side[order]
         want = np.repeat(v, n)
         want[(np.cumsum(n) - n)[1::2]] *= 2  # each one is a new signal
-        got.append(backtest(cache.df, want, sl, tp, costs, account).metrics["total_return"])
+        got.append(backtest(cache.df, want, *s, costs, account).metrics["total_return"])
         if i % 50 == 49:
             tick(1)
     x = np.array(got)

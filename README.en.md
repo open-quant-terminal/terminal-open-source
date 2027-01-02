@@ -43,7 +43,7 @@ Your strategies, journal, settings and keys stay in place. If the terminal doesn
 
 <table>
   <tr>
-    <td width="33%" valign="top"><br><img src="docs/images/icons/pencil-line.svg" width="40" alt=""><br><br><b>Create</b><br>Write your idea in one sentence, or build it from more than 2800 indicators and patterns. 1000 example strategies to start from.<br><br></td>
+    <td width="33%" valign="top"><br><img src="docs/images/icons/pencil-line.svg" width="40" alt=""><br><br><b>Create</b><br>Write your idea in one sentence, paste your Pine or MQL5 script, or build it from more than 2800 indicators and patterns. 1000 example strategies to start from.<br><br></td>
     <td width="33%" valign="top"><br><img src="docs/images/icons/chart-line.svg" width="40" alt=""><br><br><b>Test</b><br>Spread, slippage, commission and nights are counted by default. 30% of the history stays hidden until you decide to open it.<br><br></td>
     <td width="33%" valign="top"><br><img src="docs/images/icons/shield-check.svg" width="40" alt=""><br><br><b>Check</b><br>Twelve trials, Monte Carlo, market regimes, walk-forward and 13 optimisers to see if it holds.<br><br></td>
   </tr>
@@ -67,7 +67,7 @@ Every screen is described, in French, in [the list of features](docs/FONCTIONS.m
 
 <table>
   <tr>
-    <td width="50%" valign="top"><a href="docs/images/en/create.jpg"><img src="docs/images/en/create.jpg" alt="One sentence, one strategy"></a><br><br><b>One sentence, one strategy</b><br>You write what you want, the terminal turns it into clear rules. You read them, then you test.<br><br></td>
+    <td width="50%" valign="top"><a href="docs/images/en/create.jpg"><img src="docs/images/en/create.jpg" alt="One sentence, one strategy"></a><br><br><b>One sentence, one strategy</b><br>You write what you want or paste your script, the terminal turns it into clear rules. You read them, then you test.<br><br></td>
     <td width="50%" valign="top"><a href="docs/images/en/generator.jpg"><img src="docs/images/en/generator.jpg" alt="The strategy generator"></a><br><br><b>The strategy generator</b><br>It builds 500 in one go, keeps the best and replays them on days they have never seen.<br><br></td>
   </tr>
   <tr></tr>

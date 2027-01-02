@@ -8,9 +8,10 @@ import { TILES } from './en-tiles'
 import { READS, TEAM, TEAM_RULES } from './en-team'
 import { MACRO } from './en-macro'
 import { FLOW } from './en-flow'
+import { AI } from './en-ai'
 /** French text shown in the interface → English. */
 export const EN: Record<string, string> = {
-  ...READS, ...TEAM, ...FLOW, ...SERVER, ...LIVE, ...LAB, ...DESK, ...DESK2, ...STUDY, ...TILES, ...MACRO,
+  ...AI, ...READS, ...TEAM, ...FLOW, ...SERVER, ...LIVE, ...LAB, ...DESK, ...DESK2, ...STUDY, ...TILES, ...MACRO,
   "famille hors de ton abonnement": "family not in your plan",
   "prix dès": "since",
   "marché": "market",

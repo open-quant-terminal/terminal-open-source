@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { api, cash, day, num, rule, type Cond, type Display } from './api'
+import { hasStop, plain, api, cash, day, num, rule, type Cond, type Display } from './api'
 import type { Ctx } from './App'
 import { question } from './Backtest'
 import { ink } from './design'
@@ -49,7 +49,7 @@ export function Introspection(c: Ctx) {
     return () => removeEventListener('keydown', key)
   })
   const strips = useMemo(() => d?.entry_rules.map(x => ({ label: rule(x.cond), ok: x.strip })) ?? [], [d])
-  const unit = c.spec?.sl_atr ? ' R' : '%', t = d?.trade
+  const unit = hasStop(c.spec) ? ' R' : '%', t = d?.trade
   const closed = d && r.at >= d.exit_bar
   const at = (s: number) => day(new Date(s * 1000).toISOString()), cur = c.money.currency ?? '$', digits = d && d.entry >= 100 ? 2 : d && d.entry >= 10 ? 3 : 5, price = (v: number) => num(v, digits)
   const same = t ? rows?.filter(x => (x.pnl >= 0) === (t.pnl >= 0)) ?? [] : [], like = same.reduce((n, x) => n + x.pnl, 0) / (same.length || 1), rank = t ? (rows ?? []).filter(x => x.pnl > t.pnl).length + 1 : 0
@@ -71,7 +71,7 @@ export function Introspection(c: Ctx) {
         {held && <p className="muted">Les conditions étaient réunies plus tôt. La stratégie gardait son sens et attendait de pouvoir entrer.</p>}
         {d.entry_rules.map((x, i) => <Check key={i} n={i + 1} r={x} lit={r.at >= d.decision_bar} />)}
         <h2>Pourquoi il a fermé</h2>
-        <p className={closed ? '' : 'muted'}>{closed ? d.reason === 'stop' ? `${tr('Le prix a touché le stop, placé à')} ${price(d.stop ?? d.exit)}.` : d.reason === 'target' ? `${tr("Le prix a atteint l'objectif, placé à")} ${price(d.goal ?? d.exit)}.` : d.reason === 'end' ? 'Les données se terminent : le trade est fermé au dernier prix.' : 'Le signal de sortie est arrivé.' : 'en attente'}</p>
+        <p className={closed ? '' : 'muted'}>{closed ? d.reason === 'stop' ? `${tr('Le prix a touché le stop, placé à')} ${price(d.stop ?? d.exit)}.` : d.reason === 'trail' ? `${tr('Le stop avait suivi le prix. Il a été touché à')} ${price(d.exit)}.` : d.reason === 'time' ? 'La durée ou les horaires de la stratégie étaient atteints.' : d.reason === 'target' ? `${tr("Le prix a atteint l'objectif, placé à")} ${price(d.goal ?? d.exit)}.` : d.reason === 'end' ? 'Les données se terminent : le trade est fermé au dernier prix.' : 'Le signal de sortie est arrivé.' : 'en attente'}</p>
         {d.exit_rules.map((x, i) => <Check key={i} r={x} lit={!!closed} />)}
         <h2>Le détail</h2>
         <dl className="lines"><div><dt>Taille</dt><dd>{num(d.size, 4)}</dd></div>{d.stop != null && <div><dt>Stop de départ</dt><dd>{price(d.stop)}</dd></div>}{d.goal != null && <div><dt>Objectif</dt><dd>{price(d.goal)}</dd></div>}<div><dt>Durée</dt><dd>{`${t.bars} ${tr(t.bars > 1 ? 'bougies' : 'bougie')}`}</dd></div>
@@ -82,7 +82,7 @@ export function Introspection(c: Ctx) {
 
 const short = (v: number | null) => v == null ? '–' : num(v, Math.abs(v) >= 1000 ? 1 : Math.abs(v) >= 10 ? 2 : 4)
 function Check({ r, n, lit }: { r: Rule; n?: number; lit: boolean }) {
-  return <div className={'check-row' + (lit ? r.ok ? ' ok' : ' no' : '')}><i>{lit ? r.ok ? '✓' : '×' : n ?? '·'}</i><div><code>{rule(r.cond)}</code><span>{lit && (r.cond.within ?? 1) > 1 ? r.ok ? 'vu dans les dernières bougies' : 'pas vu récemment' : lit ? `${short(r.a)} ${tr('contre')} ${short(r.b)}` : 'en attente'}</span></div></div>
+  return <div className={'check-row' + (lit ? r.ok ? ' ok' : ' no' : '')}><i>{lit ? r.ok ? '✓' : '×' : n ?? '·'}</i><div><code>{rule(r.cond)}</code><span>{lit && ((r.cond.within ?? 1) > 1 || !plain(r.cond)) ? r.ok ? 'vu dans les dernières bougies' : 'pas vu récemment' : lit ? `${short(r.a)} ${tr('contre')} ${short(r.b)}` : 'en attente'}</span></div></div>
 }
 
 /** How far the trade went against and for you, and where it was closed. */

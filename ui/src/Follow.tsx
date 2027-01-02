@@ -7,7 +7,7 @@ export type Health = { state: 'stopped' | 'error' | 'closed' | 'late' | 'ok'; la
   decision: { time: string; action: 'buy' | 'sell' | 'close' | 'none'; reason: string; say: string; conditions: { side: string; met: number; of: number }[] } }
 export type Held = { n: number; state: 'open' | 'closed'; side: number; entry_time: string; exit_time: string | null; entry: number; exit: number | null; stop: number | null; goal: number | null; size: number; pnl: number; x: number; r: number | null; reason: string | null; match: 'none' | 'same' | 'extra' | 'held' }
 const LAMP: Record<Health['state'], string> = { ok: 'live', closed: '', stopped: '', late: 'armed', error: 'bad' }, DO: Record<string, [string, string]> = { buy: ['Achat', 'up'], sell: ['Vente', 'down'], close: ['Fermeture', 'warn'], none: ['Rien à faire', ''] }
-const WHY: Record<string, string> = { stop: 'stop', target: 'objectif', signal: 'signal', reverse: 'retournement' }
+const WHY: Record<string, string> = { stop: 'stop', target: 'objectif', signal: 'signal', reverse: 'retournement', time: 'heure ou durée', trail: 'stop suiveur' }
 
 /** Is the session alive, what did it read last, and what did it decide. */
 export function Pulse({ h }: { h: Health }) {

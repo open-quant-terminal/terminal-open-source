@@ -2,7 +2,7 @@ import type { TeamOf } from './Team'
 import { Update } from './Update'
 import { Activity, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react'
 import { Guard } from './Guard'
-import { OUTPUTS, api, day, num, pct, type Bars, type Indicator, type Money, type Spec, type Test } from './api'
+import { OUTPUTS, api, day, flat, num, pct, type Bars, type Indicator, type Money, type Spec, type Test } from './api'
 import { Alerts } from './Alerts'
 import { Analysis } from './Analysis'
 import { Backtest, question } from './Backtest'
@@ -115,7 +115,7 @@ export function App() {
   useEffect(() => {
     if (!spec || !catalog.length) return
     const seen = new Map<string, Layer>()
-    for (const c of [...spec.long, ...spec.short]) for (const x of [c.a, c.b]) if (typeof x === 'object') {
+    for (const c of flat([...spec.long, ...spec.short])) for (const x of [c.a, c.b]) if (typeof x === 'object' && 'ind' in x && !x.tf) {
       const ind = catalog.find(i => i.name === x.ind)
       if (ind && ind.group !== 'Time') seen.set(x.ind + JSON.stringify(x.p ?? {}), { key: newKey(), ind, params: { ...ind.params, ...x.p } })
     }

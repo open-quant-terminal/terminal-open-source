@@ -46,7 +46,7 @@ def _now() -> pd.Timestamp:
     return pd.Timestamp.now(tz="UTC")
 
 
-EXTRA_KEYS = ("FRED_API_KEY", "ANTHROPIC_API_KEY", "AI_API_KEY")
+EXTRA_KEYS = ("FRED_API_KEY", "ANTHROPIC_API_KEY", "AI_API_KEY", "OPENROUTER_API_KEY")
 
 
 def set_key(name: str, value: str) -> None:

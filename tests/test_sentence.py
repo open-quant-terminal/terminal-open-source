@@ -79,7 +79,7 @@ def test_stances_are_mirrored(name, cache, long, gappy):
         assert strength(name) is None or strength(name)["op"] == ">"
         return
     rules, base = {"long": [pair[0]], "short": [pair[1]]}, BASE.get(name, (name,))[0]
-    up, _, _ = signals(rules, cache)
+    up, *_ = signals(rules, cache)
     assert set(np.unique(up)) <= {-2, -1, 0, 1, 2}
     # needs gaps, a year of history or a rare shape, which 3000 random bars do not hold
     rare = {"VOLIMBALANCE", "GAP", "GAPGO", "ISLAND", "OOPS", "DEEPCRAB", "FIVEZERO", "GARTLEY", "CRAB", "BUTTERFLY", "HOLYGRAIL", "MONTHCAMARILLA", *YEARS}
